@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% block title %}Lịch bận{% endblock %}
+{% block crumb %}Lịch bận của giảng viên{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Lịch bận của giảng viên</h1>
+  <p class="muted"><b>{{ gv.ten_gv }}</b> · chọn các tiết <b>không dạy được</b>. Khi xếp tự động, hệ thống sẽ tránh những tiết này.</p></div>
+  {% if gvs %}
+  <form method="get" class="btn-group">
+    <label class="field inline"><span>Giảng viên</span>
+      <select name="gv" onchange="this.form.submit()">
+        {% for g in gvs %}<option value="{{ g.id }}" {{ 'selected' if g.id == gv.id }}>{{ g.ten_gv }}</option>{% endfor %}
+      </select></label>
+  </form>
+  {% endif %}
+</div>
+
+<form method="post" id="busyForm">
+  {% if gvs %}<input type="hidden" name="gv" value="{{ gv.id }}">{% endif %}
+  <input type="hidden" name="hoc_ky" value="{{ hoc_ky }}">
+  <section class="card">
+    <div class="busy-legend no-print">
+      <span><i class="lg lg-free"></i> Dạy được</span>
+      <span><i class="lg lg-busy"></i> Bận</span>
+      <span><i class="lg lg-teach"></i> Đang có tiết dạy ({{ hoc_ky }})</span>
+      <span class="muted small">Bấm vào ô để chọn / bỏ. Bấm tiêu đề cột (thứ) hoặc hàng (tiết) để chọn cả cột / cả hàng.</span>
+    </div>
+    <div class="table-wrap"><table class="busy-grid">
+      <thead><tr><th class="corner"></th>
+        {% for d in THU_LIST %}<th class="day" data-day="{{ d }}" title="Chọn / bỏ cả {{ THU_NAME[d] }}">{{ THU_NAME[d] }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for t in range(1, SO_TIET_NGAY + 1) %}
+      <tr class="{{ 'sep' if t == 7 }}">
+        <th class="tiet" data-tiet="{{ t }}" title="Chọn / bỏ cả hàng tiết {{ t }}"><b>Tiết {{ t }}</b><small>{{ TIET_GIO[t] }}</small></th>
+        {% for d in THU_LIST %}
+        {% set tk = teaching.get((d, t)) %}
+        <td><label class="bcell{{ ' teach' if tk }}" {% if tk %}title="Đang dạy: {{ tk }}"{% endif %}>
+          <input type="checkbox" name="busy" value="{{ d }}-{{ t }}" data-day="{{ d }}" data-tiet="{{ t }}" {{ 'checked' if (d, t) in busy }}>
+          <span></span></label></td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+      </tbody></table></div>
+    <div class="form-actions no-print">
+      <span class="muted">Đã chọn <b id="cnt">{{ busy|length }}</b> / {{ total }} tiết bận</span>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" type="button" id="clearAll"><i class="bi bi-x-circle"></i> Bỏ chọn hết</button>
+      <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i> Lưu lịch bận</button>
+    </div>
+  </section>
+</form>
+
+<script>
+(function () {
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.busy-grid input[type=checkbox]'));
+  var cnt = document.getElementById('cnt');
+  function refresh() { cnt.textContent = boxes.filter(function (b) { return b.checked; }).length; }
+  function toggleGroup(list) {
+    var all = list.every(function (b) { return b.checked; });
+    list.forEach(function (b) { b.checked = !all; }); refresh();
+  }
+  document.querySelectorAll('.busy-grid th.day').forEach(function (th) {
+    th.addEventListener('click', function () { toggleGroup(boxes.filter(function (b) { return b.dataset.day === th.dataset.day; })); });
+  });
+  document.querySelectorAll('.busy-grid th.tiet').forEach(function (th) {
+    th.addEventListener('click', function () { toggleGroup(boxes.filter(function (b) { return b.dataset.tiet === th.dataset.tiet; })); });
+  });
+  boxes.forEach(function (b) { b.addEventListener('change', refresh); });
+  document.getElementById('clearAll').addEventListener('click', function () { boxes.forEach(function (b) { b.checked = false; }); refresh(); });
+})();
+</script>
+{% endblock %}

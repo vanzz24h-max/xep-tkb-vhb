@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>{% block title %}Tổng quan{% endblock %} · Xếp thời khóa biểu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') || 'light';</script>
+</head>
+<body>
+{% set ep = request.endpoint %}
+{% set cur_slug = (request.view_args or {}).get('slug') %}
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="{{ url_for('index') }}">
+    <img src="{{ url_for('static', filename='logo.png') }}" alt="Victoria Hòa Bình University" style="height:44px;width:auto;background:#fff;border-radius:8px;padding:4px;flex-shrink:0;">
+    <span>Xếp TKB<small>Trường VHB</small></span>
+  </a>
+  <nav>
+    {% if is_admin %}
+    <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}"><i class="bi bi-grid-1x2"></i> Tổng quan</a>
+    {% endif %}
+    <a href="{{ url_for('thoi_khoa_bieu') }}" class="{{ 'on' if ep in ('thoi_khoa_bieu','tkb_form') }}"><i class="bi bi-calendar3-week"></i> {{ 'Thời khóa biểu' if is_admin else 'Lịch của tôi' }}</a>
+    {% if me and me.role != 'sinh_vien' %}
+    <a href="{{ url_for('lich_ban') }}" class="{{ 'on' if ep == 'lich_ban' }}"><i class="bi bi-slash-circle"></i> Lịch bận</a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="{{ url_for('xung_dot') }}" class="{{ 'on' if ep == 'xung_dot' }}"><i class="bi bi-exclamation-triangle"></i> Xung đột
+      {% if nav_conflicts %}<span class="pill pill-danger">{{ nav_conflicts }}</span>{% endif %}</a>
+    <p class="nav-group">Danh mục</p>
+    {% for s, e in NAV_ENTITIES.items() %}
+    <a href="{{ url_for('crud_list', slug=s) }}" class="{{ 'on' if cur_slug == s }}"><i class="bi {{ e.icon }}"></i> {{ e.title }}</a>
+    {% endfor %}
+    <p class="nav-group">Hệ thống</p>
+    <a href="{{ url_for('tai_khoan') }}" class="{{ 'on' if ep == 'tai_khoan' }}"><i class="bi bi-shield-lock"></i> Tài khoản</a>
+    <a href="{{ url_for('nhat_ky') }}" class="{{ 'on' if ep == 'nhat_ky' }}"><i class="bi bi-clock-history"></i> Nhật ký</a>
+    {% endif %}
+  </nav>
+  {% if me %}
+  <div class="user-box" style="padding:10px 12px;font-size:13px;line-height:1.5;">
+    <b>{{ me.ho_ten or me.username }}</b><br><span style="opacity:.7">{{ ROLE_NAME[me.role] }}</span>
+    <div style="margin-top:6px;display:flex;gap:12px;align-items:center;">
+      <a href="{{ url_for('doi_mat_khau') }}" style="color:inherit;opacity:.85;text-decoration:underline;padding:0;display:inline;background:none;">Đổi mật khẩu</a>
+      <form method="post" action="{{ url_for('logout') }}" style="margin:0;"><button type="submit" style="background:none;border:0;color:inherit;opacity:.85;text-decoration:underline;cursor:pointer;padding:0;font:inherit;">Đăng xuất</button></form>
+    </div>
+  </div>
+  {% endif %}
+  <button class="theme-btn" id="themeBtn" type="button"><i class="bi bi-moon-stars"></i> <span>Chế độ tối</span></button>
+</aside>
+
+<div class="main">
+  <header class="topbar">
+    <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Mở menu"><i class="bi bi-list"></i></button>
+    <span class="topbar-title">{% block crumb %}{% endblock %}</span>
+  </header>
+  <div class="content">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% if msgs %}<div class="flashes">
+        {% for cat, m in msgs %}
+        <div class="flash flash-{{ cat }}"><i class="bi {{ {'success':'bi-check-circle','warning':'bi-exclamation-circle','danger':'bi-x-circle'}.get(cat,'bi-info-circle') }}"></i><span>{{ m }}</span>
+          <button type="button" class="flash-x" aria-label="Đóng">×</button></div>
+        {% endfor %}</div>{% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </div>
+</div>
+
+<dialog id="confirmDlg">
+  <form method="dialog">
+    <h3 id="confirmTitle">Xác nhận</h3>
+    <p id="confirmMsg"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-ghost" value="no">Hủy</button>
+      <button class="btn btn-danger" value="yes" id="confirmOk">Đồng ý</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  // Gắn token chống CSRF vào mọi form gửi dữ liệu (method="post")
+  var csrf = document.querySelector('meta[name="csrf-token"]').content;
+  document.querySelectorAll('form').forEach(function (f) {
+    if ((f.getAttribute('method') || 'get').toLowerCase() !== 'post' || f.querySelector('input[name="csrf_token"]')) return;
+    var i = document.createElement('input'); i.type = 'hidden'; i.name = 'csrf_token'; i.value = csrf; f.appendChild(i);
+  });
+  var root = document.documentElement, btn = document.getElementById('themeBtn');
+  function label() { btn.querySelector('span').textContent = root.dataset.theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối';
+                     btn.querySelector('i').className = 'bi ' + (root.dataset.theme === 'dark' ? 'bi-sun' : 'bi-moon-stars'); }
+  label();
+  btn.onclick = function () { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+                              localStorage.setItem('theme', root.dataset.theme); label(); };
+  document.getElementById('menuBtn').onclick = function () { document.getElementById('sidebar').classList.toggle('open'); };
+  document.querySelectorAll('.flash-x').forEach(function (b) { b.onclick = function () { b.parentNode.remove(); }; });
+  setTimeout(function () { document.querySelectorAll('.flash-success').forEach(function (f) { f.remove(); }); }, 5000);
+
+  var dlg = document.getElementById('confirmDlg'), pending = null;
+  document.addEventListener('submit', function (ev) {
+    var f = ev.target, msg = f.getAttribute('data-confirm');
+    if (!msg || f.dataset.ok) return;
+    ev.preventDefault(); pending = f;
+    document.getElementById('confirmMsg').textContent = msg;
+    document.getElementById('confirmTitle').textContent = f.getAttribute('data-title') || 'Bạn chắc chắn chứ?';
+    var ok = document.getElementById('confirmOk');
+    ok.textContent = f.getAttribute('data-ok-label') || 'Xóa';
+    ok.className = 'btn ' + (f.getAttribute('data-ok-class') || 'btn-danger');
+    dlg.showModal();
+  });
+  dlg.addEventListener('close', function () {
+    if (dlg.returnValue === 'yes' && pending) { pending.dataset.ok = '1'; pending.submit(); }
+    pending = null;
+  });
+})();
+</script>
+</body>
+</html>

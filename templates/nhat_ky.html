@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Nhật ký{% endblock %}
+{% block crumb %}Hệ thống / Nhật ký thay đổi{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Nhật ký thay đổi</h1>
+  <p class="muted">{{ rows|length }} dòng gần nhất{% if q %} khớp “{{ q }}”{% endif %} · ai làm gì, lúc nào</p></div>
+</div>
+<section class="card flush">
+  <form class="searchbar" method="get">
+    <i class="bi bi-search"></i>
+    <input name="q" value="{{ q }}" placeholder="Tìm theo người dùng, hành động hoặc chi tiết" aria-label="Tìm kiếm">
+    {% if q %}<a class="btn btn-ghost" href="{{ url_for('nhat_ky') }}">Xóa bộ lọc</a>{% endif %}
+  </form>
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Thời gian</th><th>Người dùng</th><th>Hành động</th><th>Chi tiết</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for r in rows %}<tr>
+      <td>{{ r.thoi_gian }}</td>
+      <td><span class="code">{{ r.username or '—' }}</span></td>
+      <td><span class="pill {{ 'pill-danger' if 'thất bại' in r.hanh_dong or 'khóa' in r.hanh_dong or r.hanh_dong.startswith('Xóa') else ('pill-ok' if r.hanh_dong.startswith(('Thêm','Sao chép','Xếp')) else 'pill-theory') }}">{{ r.hanh_dong }}</span></td>
+      <td>{{ r.chi_tiet or '' }}</td>
+      <td class="muted">{{ r.ip or '' }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}
+  <div class="empty"><i class="bi bi-clock-history"></i><p>{% if q %}Không tìm thấy dòng nhật ký nào.{% else %}Chưa có hoạt động nào được ghi lại.{% endif %}</p></div>
+  {% endif %}
+</section>
+{% endblock %}

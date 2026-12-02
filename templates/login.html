@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đăng nhập · Xếp thời khóa biểu</title>
+<link rel="icon" href="{{ url_for('static', filename='logo.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  color: #1a1f36; background: #26378a; overflow-x: hidden;
+}
+
+/* ================= NỀN ================= */
+.lg-bg {
+  position: fixed; inset: 0; z-index: 0; overflow: hidden;
+  background:
+    radial-gradient(ellipse 48% 58% at 66% 50%, rgba(98, 128, 240, .42), transparent 72%),
+    radial-gradient(ellipse 70% 60% at 0% 100%, rgba(12, 22, 96, .55), transparent 70%),
+    linear-gradient(160deg, #344ca2 0%, #2b3e90 46%, #1f2f7c 100%);
+}
+.lg-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Chấm bi (halftone) — lớp nhỏ phủ rộng + lớp to tập trung ở góc */
+.lg-dots { position: absolute; pointer-events: none; }
+.lg-dots::before, .lg-dots::after { content: ""; position: absolute; inset: 0; }
+.lg-dots::before {
+  background-image: radial-gradient(circle, rgba(255,255,255,.55) 0 1.6px, transparent 2.2px);
+  background-size: 30px 30px;
+}
+.lg-dots::after {
+  background-image: radial-gradient(circle, rgba(255,255,255,.9) 0 3.2px, transparent 3.8px);
+  background-size: 30px 30px;
+}
+.lg-dots-tr { top: 0; right: 0; width: 66vw; height: 56vh; }
+.lg-dots-tr::before { -webkit-mask-image: radial-gradient(ellipse 100% 105% at 100% 0%, #000 0%, rgba(0,0,0,.7) 45%, transparent 85%);
+                      mask-image: radial-gradient(ellipse 100% 105% at 100% 0%, #000 0%, rgba(0,0,0,.7) 45%, transparent 85%); }
+.lg-dots-tr::after  { -webkit-mask-image: radial-gradient(ellipse 62% 70% at 100% 0%, #000 0%, rgba(0,0,0,.55) 50%, transparent 100%);
+                      mask-image: radial-gradient(ellipse 62% 70% at 100% 0%, #000 0%, rgba(0,0,0,.55) 50%, transparent 100%); }
+.lg-dots-bl { bottom: 0; left: 0; width: 56vw; height: 46vh; opacity: .75; }
+.lg-dots-bl::before { -webkit-mask-image: radial-gradient(ellipse 100% 105% at 0% 100%, #000 0%, rgba(0,0,0,.7) 45%, transparent 85%);
+                      mask-image: radial-gradient(ellipse 100% 105% at 0% 100%, #000 0%, rgba(0,0,0,.7) 45%, transparent 85%); }
+.lg-dots-bl::after  { -webkit-mask-image: radial-gradient(ellipse 55% 62% at 0% 100%, #000 0%, rgba(0,0,0,.5) 50%, transparent 100%);
+                      mask-image: radial-gradient(ellipse 55% 62% at 0% 100%, #000 0%, rgba(0,0,0,.5) 50%, transparent 100%); }
+.lg-dots-tr, .lg-dots-bl { animation: lg-twinkle 7s ease-in-out infinite; }
+@keyframes lg-twinkle { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
+
+/* Vạch vàng vẽ dần khi tải trang */
+.lg-gold { stroke-dasharray: 2400; stroke-dashoffset: 2400; animation: lg-draw 2.4s .15s ease-out forwards; }
+@keyframes lg-draw { to { stroke-dashoffset: 0; } }
+
+/* ================= BỐ CỤC ================= */
+.lg-wrap {
+  position: relative; z-index: 1; min-height: 100vh;
+  display: grid; grid-template-columns: minmax(360px, 480px) 1fr;
+  align-items: center; gap: 24px;
+  padding: 32px clamp(20px, 3.6vw, 64px);
+}
+
+/* ---- Thẻ đăng nhập ---- */
+.lg-card {
+  position: relative; width: 100%; max-width: 450px;
+  background: #fff; border-radius: 16px; padding: 30px 36px 26px;
+  box-shadow: 0 28px 64px rgba(6, 12, 66, .5), 0 2px 8px rgba(6, 12, 66, .25);
+  animation: lg-rise .7s cubic-bezier(.2, .8, .2, 1) both;
+}
+.lg-card::before {              /* vệt vàng trên đầu thẻ */
+  content: ""; position: absolute; top: 0; left: 36px; right: 36px; height: 4px;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(90deg, #b8862f, #f6e7a8 50%, #b8862f);
+}
+@keyframes lg-rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+
+.lg-logo { display: block; width: 172px; max-width: 70%; height: auto; margin: 4px auto 8px; }
+.lg-title { margin: 6px 0 0; text-align: center; font-size: 15.5px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; color: #0f172a; }
+.lg-sub { margin: 3px 0 4px; text-align: center; font-size: 12.5px; color: #6b7390; }
+
+/* ---- Ô nhập (gạch chân + nhãn nổi) ---- */
+.lg-field { position: relative; margin-top: 16px; }
+.lg-field input {
+  width: 100%; border: 0; border-bottom: 1.5px solid #1d4fa8; border-radius: 0;
+  padding: 20px 40px 8px 6px; background: transparent; outline: none;
+  font: inherit; font-size: 15.5px; color: #1a1f36;
+  transition: border-color .2s, box-shadow .2s;
+}
+.lg-field input:focus { border-bottom-color: #0b5cad; box-shadow: 0 1.5px 0 0 #0b5cad; }
+.lg-field label {
+  position: absolute; left: 6px; top: 19px; font-size: 15.5px; color: #8a92a6;
+  pointer-events: none; transition: all .18s ease; transform-origin: left top;
+}
+.lg-field input:focus + label,
+.lg-field input:not(:placeholder-shown) + label,
+.lg-field input:-webkit-autofill + label { top: 2px; font-size: 11.5px; font-weight: 600; color: #0b5cad; }
+.lg-field input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px #fff inset; -webkit-text-fill-color: #1a1f36; }
+.lg-eye {
+  position: absolute; right: 2px; bottom: 6px; width: 32px; height: 32px; border: 0; border-radius: 8px;
+  background: transparent; color: #6b7390; cursor: pointer; display: grid; place-items: center;
+}
+.lg-eye:hover { background: #eef2fb; color: #0b5cad; }
+.lg-eye svg { width: 19px; height: 19px; }
+.lg-caps { display: none; margin: 6px 0 0 6px; font-size: 12px; color: #b45309; }
+.lg-caps.on { display: block; }
+
+/* ---- Nút ---- */
+.lg-btn {
+  width: 100%; margin-top: 24px; padding: 13px 18px; border: 0; border-radius: 999px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font: inherit; font-size: 14.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #fff;
+  background: linear-gradient(180deg, #1a6fcb, #0b4f9c);
+  box-shadow: 0 10px 22px rgba(11, 79, 156, .38), inset 0 1px 0 rgba(255,255,255,.25);
+  transition: transform .15s, box-shadow .15s, filter .15s;
+}
+.lg-btn:hover { transform: translateY(-1px); filter: brightness(1.07); box-shadow: 0 14px 26px rgba(11, 79, 156, .42), inset 0 1px 0 rgba(255,255,255,.25); }
+.lg-btn:active { transform: translateY(1px); }
+.lg-btn[disabled] { opacity: .85; cursor: progress; transform: none; }
+.lg-btn svg { width: 18px; height: 18px; }
+.lg-spin { width: 16px; height: 16px; border: 2.4px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: lg-rot .7s linear infinite; }
+@keyframes lg-rot { to { transform: rotate(360deg); } }
+
+/* ---- Thông báo lỗi ---- */
+.lg-alert {
+  display: flex; gap: 9px; align-items: flex-start; margin-top: 16px; padding: 10px 12px;
+  border-radius: 10px; font-size: 13.5px; line-height: 1.45;
+  background: #fdecec; color: #b42318; border: 1px solid #f7c7c3; animation: lg-shake .45s;
+}
+.lg-alert.info { background: #eaf2ff; color: #1d4fa8; border-color: #c5d8fa; animation: none; }
+.lg-alert svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+@keyframes lg-shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+
+/* ---- Thông tin dưới thẻ ---- */
+.lg-info { margin-top: 24px; padding-top: 14px; border-top: 1px solid #e6eaf4; font-size: 12.8px; line-height: 1.6; color: #1d4fa8; }
+.lg-info b { display: block; margin-bottom: 2px; font-size: 13.5px; color: #0b4f9c; }
+.lg-info span { display: block; }
+
+/* ---- Logo lớn bên phải ---- */
+.lg-hero { display: grid; justify-items: center; align-content: center; gap: 22px; text-align: center; }
+.lg-hero img {
+  width: min(560px, 44vw); height: auto;
+  filter: drop-shadow(0 14px 34px rgba(8, 14, 76, .5));
+  animation: lg-float 9s ease-in-out infinite;
+}
+@keyframes lg-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.lg-tag { display: flex; align-items: center; gap: 14px; color: rgba(255,255,255,.82); font-size: 13px; letter-spacing: 3.2px; text-transform: uppercase; }
+.lg-tag::before, .lg-tag::after { content: ""; width: 54px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #e7c76e); }
+.lg-tag::after { transform: scaleX(-1); }
+
+.lg-foot { position: fixed; z-index: 1; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: rgba(255,255,255,.55); pointer-events: none; }
+
+/* ================= MÀN HÌNH NHỎ ================= */
+@media (max-width: 900px) {
+  .lg-wrap { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 18px; padding: 24px 16px 44px; }
+  .lg-hero { order: -1; gap: 10px; }
+  .lg-hero img { width: min(230px, 58vw); }
+  .lg-tag { font-size: 11px; letter-spacing: 2.4px; }
+  .lg-tag::before, .lg-tag::after { width: 28px; }
+  .lg-card { padding: 26px 24px 22px; }
+  .lg-card::before { left: 24px; right: 24px; }
+  .lg-dots-tr { width: 100vw; height: 38vh; }
+  .lg-dots-bl { width: 100vw; height: 32vh; }
+}
+@media (max-height: 640px) and (min-width: 901px) { .lg-hero img { width: min(420px, 40vw); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .lg-gold { stroke-dashoffset: 0; }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ NỀN TRANG TRÍ ============ -->
+<div class="lg-bg" aria-hidden="true">
+  <svg class="lg-art" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="1080" x2="1920" y2="0">
+        <stop offset="0" stop-color="#b8862f"/><stop offset=".35" stop-color="#f6e7a8"/>
+        <stop offset=".65" stop-color="#d4a94a"/><stop offset="1" stop-color="#f3dd93"/>
+      </linearGradient>
+      <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="1920" y1="300" x2="1200" y2="1080">
+        <stop offset="0" stop-color="#ffffff" stop-opacity=".13"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+
+    <!-- Dải chéo mờ bên phải và các góc -->
+    <polygon points="1160,1080 1920,320 1920,520 1360,1080" fill="rgba(14,24,100,.34)"/>
+    <polygon points="1440,1080 1920,600 1920,760 1600,1080" fill="url(#band)"/>
+    <polygon points="1700,1080 1920,860 1920,1080" fill="rgba(255,255,255,.07)"/>
+    <polygon points="0,1080 0,720 360,1080" fill="rgba(255,255,255,.05)"/>
+    <polygon points="0,0 0,330 330,0" fill="rgba(255,255,255,.045)"/>
+    <polygon points="1500,0 1920,0 1920,360" fill="rgba(255,255,255,.04)"/>
+
+    <!-- Vạch vàng chéo -->
+    <g fill="none" stroke="url(#gold)" stroke-linecap="round">
+      <!-- góc trên trái -->
+      <line class="lg-gold" x1="-40"  y1="170"  x2="150"  y2="-20"  stroke-width="3"/>
+      <line class="lg-gold" x1="40"   y1="270"  x2="310"  y2="0"    stroke-width="5"/>
+      <line class="lg-gold" x1="170"  y1="210"  x2="390"  y2="-10"  stroke-width="2"/>
+      <!-- cạnh trái giữa -->
+      <line class="lg-gold" x1="-20"  y1="540"  x2="110"  y2="410"  stroke-width="3"/>
+      <line class="lg-gold" x1="-20"  y1="650"  x2="70"   y2="560"  stroke-width="2"/>
+      <!-- góc dưới trái -->
+      <line class="lg-gold" x1="-30"  y1="900"  x2="130"  y2="740"  stroke-width="2"/>
+      <line class="lg-gold" x1="-30"  y1="1010" x2="300"  y2="680"  stroke-width="3"/>
+      <line class="lg-gold" x1="90"   y1="1110" x2="470"  y2="730"  stroke-width="5"/>
+      <!-- cạnh phải -->
+      <line class="lg-gold" x1="1560" y1="480"  x2="1930" y2="110"  stroke-width="3"/>
+      <line class="lg-gold" x1="1700" y1="480"  x2="1930" y2="250"  stroke-width="1.5"/>
+      <!-- góc dưới phải -->
+      <line class="lg-gold" x1="1500" y1="1110" x2="1930" y2="680"  stroke-width="4"/>
+      <line class="lg-gold" x1="1650" y1="1110" x2="1930" y2="830"  stroke-width="2"/>
+      <line class="lg-gold" x1="1790" y1="1110" x2="1930" y2="970"  stroke-width="5"/>
+    </g>
+  </svg>
+  <div class="lg-dots lg-dots-tr"></div>
+  <div class="lg-dots lg-dots-bl"></div>
+</div>
+
+<main class="lg-wrap">
+  <!-- ============ THẺ ĐĂNG NHẬP ============ -->
+  <section class="lg-card">
+    <img class="lg-logo" src="{{ url_for('static', filename='logo.png') }}" alt="Victoria Hòa Bình University">
+    <h1 class="lg-title">Hệ thống xếp thời khóa biểu</h1>
+    <p class="lg-sub">Trường Đại học VHB</p>
+
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}
+      <div class="lg-alert {{ '' if cat == 'danger' else 'info' }}" role="alert">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg>
+        <span>{{ m }}</span>
+      </div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="post" id="loginForm" autocomplete="on">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="lg-field">
+        <input id="username" name="username" placeholder=" " autocomplete="username" autocapitalize="off" spellcheck="false" autofocus required>
+        <label for="username">Tên đăng nhập</label>
+      </div>
+
+      <div class="lg-field">
+        <input id="password" name="password" type="password" placeholder=" " autocomplete="current-password" required>
+        <label for="password">Mật khẩu</label>
+        <button class="lg-eye" id="eyeBtn" type="button" aria-label="Hiện mật khẩu" title="Hiện / ẩn mật khẩu">
+          <svg id="eyeOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg id="eyeOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M3 3l18 18"/><path d="M10.6 5.7A10.6 10.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.3 2 12 2 12s3.6 6.5 10 6.5c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+        </button>
+      </div>
+      <div class="lg-caps" id="capsMsg">⚠ Đang bật Caps Lock</div>
+
+      <button class="lg-btn" id="loginBtn" type="submit">
+        <span>Đăng nhập</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+
+    <div class="lg-info">
+      <b>Thông tin đăng nhập</b>
+      <span>Giảng viên: dùng mã giảng viên. Sinh viên: dùng mã sinh viên.</span>
+      <span>Quên mật khẩu? Liên hệ phòng đào tạo để được đặt lại.</span>
+    </div>
+  </section>
+
+  <!-- ============ LOGO LỚN ============ -->
+  <section class="lg-hero" aria-hidden="true">
+    <img src="{{ url_for('static', filename='logo_white.png') }}" alt="">
+    <div class="lg-tag">Xếp thời khóa biểu</div>
+  </section>
+</main>
+<div class="lg-foot">© Trường Đại học VHB · Hệ thống xếp thời khóa biểu</div>
+
+<script>
+(function () {
+  var pw = document.getElementById('password'), eye = document.getElementById('eyeBtn');
+  eye.addEventListener('click', function () {
+    var show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    document.getElementById('eyeOn').style.display = show ? 'none' : '';
+    document.getElementById('eyeOff').style.display = show ? '' : 'none';
+    eye.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    pw.focus();
+  });
+  var caps = document.getElementById('capsMsg');
+  function checkCaps(e) { caps.classList.toggle('on', !!(e.getModifierState && e.getModifierState('CapsLock'))); }
+  pw.addEventListener('keydown', checkCaps); pw.addEventListener('keyup', checkCaps);
+  pw.addEventListener('blur', function () { caps.classList.remove('on'); });
+
+  document.getElementById('loginForm').addEventListener('submit', function () {
+    var b = document.getElementById('loginBtn');
+    b.disabled = true; b.innerHTML = '<span class="lg-spin"></span><span>Đang đăng nhập…</span>';
+  });
+})();
+</script>
+</body>
+</html>

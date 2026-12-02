@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Sửa' if editing else 'Thêm' }} {{ ent.singular }}{% endblock %}
+{% block crumb %}<a href="{{ url_for('crud_list', slug=slug) }}">{{ ent.title }}</a> / {{ 'Sửa' if editing else 'Thêm' }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ 'Sửa' if editing else 'Thêm' }} {{ ent.singular }}</h1></div>
+<section class="card narrow">
+  {% for e in errors %}<div class="note note-danger"><i class="bi bi-x-circle"></i><span>{{ e }}</span></div>{% endfor %}
+  <form method="post" class="form">
+    {% for f in fields %}
+    <label class="field">
+      <span>{{ f.label }}{% if f.required %} <em>*</em>{% endif %}</span>
+      {% if f.type == 'select' %}
+        <select name="{{ f.name }}" {{ 'required' if f.required }}>
+          {% for v, lbl in f.opts %}<option value="{{ v }}" {{ 'selected' if vals[f.name]|string == v|string }}>{{ lbl }}</option>{% endfor %}
+        </select>
+      {% else %}
+        <input name="{{ f.name }}" type="{{ f.type or 'text' }}" value="{{ vals[f.name] if vals[f.name] is not none else '' }}"
+               placeholder="{{ f.placeholder or '' }}" {{ 'required' if f.required }}
+               {% if f.min is defined %}min="{{ f.min }}"{% endif %} {% if f.max is defined %}max="{{ f.max }}"{% endif %}>
+      {% endif %}
+    </label>
+    {% endfor %}
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="{{ url_for('crud_list', slug=slug) }}">Hủy</a>
+      <button class="btn btn-primary">{{ 'Lưu thay đổi' if editing else 'Thêm ' ~ ent.singular }}</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

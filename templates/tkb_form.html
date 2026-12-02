@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Sửa' if editing else 'Thêm' }} tiết học{% endblock %}
+{% block crumb %}<a href="{{ url_for('thoi_khoa_bieu', hoc_ky=vals.hoc_ky) }}">Thời khóa biểu</a> / {{ 'Sửa' if editing else 'Thêm' }} tiết học{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ 'Sửa' if editing else 'Thêm' }} tiết học</h1></div>
+<section class="card narrow">
+  {% if errors %}<div class="note note-danger"><i class="bi bi-x-circle"></i>
+    <div><b>Chưa lưu được:</b>{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div></div>{% endif %}
+  <form method="post" class="form">
+    <label class="field"><span>Phân công (lớp · môn · giảng viên) <em>*</em></span>
+      <select name="phan_cong_id" required>
+        {% for p in pcs %}<option value="{{ p.id }}" {{ 'selected' if vals.phan_cong_id == p.id }}>{{ p.ten_lop }} · {{ p.ten_mon }} · {{ p.ten_gv }} ({{ p.so_tiet_tuan }} tiết/tuần)</option>{% endfor %}
+      </select></label>
+    <label class="field"><span>Phòng học <em>*</em></span>
+      <select name="phong_hoc_id" required>
+        {% for r in rooms %}<option value="{{ r.id }}" {{ 'selected' if vals.phong_hoc_id == r.id }}>{{ r.ma_phong }} · {{ r.suc_chua }} chỗ · {{ r.loai_phong|loai }}</option>{% endfor %}
+      </select></label>
+    <div class="row-3">
+      <label class="field"><span>Thứ</span>
+        <select name="thu">{% for t in THU_LIST %}<option value="{{ t }}" {{ 'selected' if vals.thu == t }}>{{ THU_NAME[t] }}</option>{% endfor %}</select></label>
+      <label class="field"><span>Tiết bắt đầu</span>
+        <select name="tiet_bat_dau">{% for t in range(1, SO_TIET_NGAY + 1) %}<option value="{{ t }}" {{ 'selected' if vals.tiet_bat_dau == t }}>Tiết {{ t }} ({{ TIET_GIO[t] }})</option>{% endfor %}</select></label>
+      <label class="field"><span>Số tiết</span>
+        <input type="number" name="so_tiet" min="1" max="{{ SO_TIET_NGAY }}" value="{{ vals.so_tiet }}"></label>
+    </div>
+    <label class="field"><span>Học kỳ</span>
+      <input name="hoc_ky" value="{{ vals.hoc_ky }}" list="hkList"><datalist id="hkList">{% for h in hoc_ky_list %}<option value="{{ h }}">{% endfor %}</datalist></label>
+    <p class="muted small">Hệ thống tự kiểm tra trùng giảng viên, lớp và phòng trước khi lưu.</p>
+    <div class="form-actions">
+      {% if editing %}
+      <button class="btn btn-ghost danger-text" type="submit" form="delForm"><i class="bi bi-trash3"></i> Xóa tiết này</button>
+      {% endif %}
+      <span class="spacer"></span>
+      <a class="btn btn-ghost" href="{{ url_for('thoi_khoa_bieu', hoc_ky=vals.hoc_ky) }}">Hủy</a>
+      <button class="btn btn-primary">{{ 'Lưu thay đổi' if editing else 'Thêm tiết học' }}</button>
+    </div>
+  </form>
+  {% if editing %}
+  <form id="delForm" method="post" action="{{ url_for('tkb_delete', id=request.view_args.id) }}" data-confirm="Tiết học này sẽ bị xóa khỏi thời khóa biểu." data-title="Xóa tiết học?"></form>
+  {% endif %}
+</section>
+{% endblock %}

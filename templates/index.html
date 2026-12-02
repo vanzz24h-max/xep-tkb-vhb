@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}Tổng quan{% endblock %}
+{% block crumb %}Tổng quan{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Tổng quan học kỳ {{ hoc_ky }}</h1>
+  <p class="muted">{{ n_tkb }} buổi học đã xếp{% if conflicts %} · <b class="text-danger">{{ conflicts|length }} xung đột</b>{% endif %}</p></div>
+  <a class="btn btn-primary" href="{{ url_for('thoi_khoa_bieu', hoc_ky=hoc_ky) }}"><i class="bi bi-calendar3-week"></i> Mở thời khóa biểu</a>
+</div>
+
+<div class="stat-row">
+  {% for label, n, icon, slug in stat_cards %}
+  <a class="stat" href="{{ url_for('crud_list', slug=slug) }}"><i class="bi {{ icon }}"></i><b>{{ n }}</b><span>{{ label }}</span></a>
+  {% endfor %}
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Số tiết giảng dạy mỗi tuần</h2>
+    {% for r in load %}
+    <div class="bar-row"><span class="bar-label">{{ r.ten_gv }}</span>
+      <div class="bar"><i style="width: {{ (r.tong * 100 / max_load)|round|int }}%"></i></div>
+      <span class="bar-val">{{ r.tong }}</span></div>
+    {% else %}<p class="muted">Chưa có giảng viên.</p>{% endfor %}
+  </section>
+
+  <section class="card">
+    <h2>Mức sử dụng phòng học</h2>
+    {% for r in rooms %}
+    <div class="bar-row"><span class="bar-label">{{ r.ma }}</span>
+      <div class="bar bar-alt"><i style="width: {{ r.pct }}%"></i></div>
+      <span class="bar-val">{{ r.pct }}%</span></div>
+    {% else %}<p class="muted">Chưa có phòng học.</p>{% endfor %}
+    <p class="muted small">Tính trên 6 ngày × 12 tiết mỗi tuần.</p>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Cần xử lý</h2>
+  {% if not unscheduled and not conflicts %}
+    <p class="muted">Mọi phân công đã được xếp đủ tiết và không có xung đột.</p>
+  {% endif %}
+  {% if conflicts %}
+    <div class="note note-danger"><i class="bi bi-exclamation-triangle"></i>
+      <span>Có {{ conflicts|length }} xung đột lịch. <a href="{{ url_for('xung_dot', hoc_ky=hoc_ky) }}">Xem chi tiết</a></span></div>
+  {% endif %}
+  {% if unscheduled %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Giảng viên</th><th>Môn</th><th>Lớp</th><th class="num">Đã xếp / cần</th><th>Nguyên nhân và gợi ý</th></tr></thead>
+    <tbody>{% for r in unscheduled %}
+      <tr><td>{{ r.ten_gv }}</td><td>{{ r.ten_mon }}</td><td>{{ r.ten_lop }}</td>
+          <td class="num"><span class="pill pill-warn">{{ r.da_xep }} / {{ r.so_tiet_tuan }}</span></td>
+          <td class="small">{{ r.ly_do or 'Chưa xếp tự động, hoặc tiết đã bị sửa sau lần xếp gần nhất.' }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% endif %}
+</section>
+
+{% if ghi_chu %}
+<section class="card">
+  <h2>Lưu ý từ lần xếp tự động gần nhất</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Loại</th><th>Lớp · Môn · Giảng viên</th><th>Chi tiết</th></tr></thead>
+    <tbody>{% for g in ghi_chu %}
+      <tr><td><span class="pill pill-warn">{{ {'phong_nho': 'Phòng nhỏ', 'sai_loai_phong': 'Sai loại phòng', 'chia_nho': 'Chia nhỏ buổi'}.get(g.loai, g.loai) }}</span></td>
+          <td>{{ g.ten_lop }} · {{ g.ten_mon }} · {{ g.ten_gv }}</td>
+          <td class="small">{{ g.chi_tiet }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  <p class="muted small">Đây là các cảnh báo mềm: lịch vẫn hợp lệ (không trùng), nhưng nên kiểm tra sức chứa và loại phòng trong mục Phòng học.</p>
+</section>
+{% endif %}
+{% endblock %}

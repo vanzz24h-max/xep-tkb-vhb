@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}{{ ent.title }}{% endblock %}
+{% block crumb %}Danh mục / {{ ent.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ ent.title }}</h1>
+  <p class="muted">{{ rows|length }} bản ghi{% if q %} khớp “{{ q }}”{% endif %}</p></div>
+  <a class="btn btn-primary" href="{{ url_for('crud_form', slug=slug) }}"><i class="bi bi-plus-lg"></i> Thêm {{ ent.singular }}</a>
+</div>
+<section class="card flush">
+  <form class="searchbar" method="get">
+    <i class="bi bi-search"></i>
+    <input name="q" value="{{ q }}" placeholder="Tìm theo tên hoặc mã (không cần gõ dấu)" aria-label="Tìm kiếm">
+    {% if q %}<a class="btn btn-ghost" href="{{ url_for('crud_list', slug=slug) }}">Xóa bộ lọc</a>{% endif %}
+  </form>
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <thead><tr>{% for key, label, kind in ent.cols %}<th class="{{ 'num' if kind in ('num','progress') }}">{{ label }}</th>{% endfor %}<th class="act"></th></tr></thead>
+    <tbody>
+    {% for r in rows %}<tr>
+      {% for key, label, kind in ent.cols %}
+        <td class="{{ 'num' if kind in ('num','progress') }}">
+        {% if kind == 'code' %}<span class="code">{{ r[key] }}</span>
+        {% elif kind == 'badge' %}<span class="pill {{ 'pill-lab' if r[key] == 'Thuc hanh' else 'pill-theory' }}">{{ r[key]|loai }}</span>
+        {% elif kind == 'progress' %}<span class="pill {{ 'pill-ok' if r['da_xep'] >= r[key] else 'pill-warn' }}">{{ r['da_xep'] }} / {{ r[key] }}</span>
+        {% else %}{{ r[key] if r[key] is not none else '' }}{% endif %}</td>
+      {% endfor %}
+      <td class="act">
+        <a class="icon-btn" href="{{ url_for('crud_form', slug=slug, id=r['id']) }}" title="Sửa"><i class="bi bi-pencil"></i></a>
+        <form method="post" action="{{ url_for('crud_delete', slug=slug, id=r['id']) }}" data-confirm="Thao tác này không thể hoàn tác." data-title="Xóa {{ ent.singular }}?">
+          <button class="icon-btn danger" title="Xóa"><i class="bi bi-trash3"></i></button></form>
+      </td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}
+  <div class="empty"><i class="bi {{ ent.icon }}"></i>
+    <p>{% if q %}Không tìm thấy kết quả nào.{% else %}Chưa có {{ ent.singular }} nào.{% endif %}</p>
+    {% if not q %}<a class="btn btn-primary" href="{{ url_for('crud_form', slug=slug) }}">Thêm {{ ent.singular }} đầu tiên</a>{% endif %}</div>
+  {% endif %}
+</section>
+{% endblock %}

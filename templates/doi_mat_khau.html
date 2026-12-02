@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Đổi mật khẩu{% endblock %}
+{% block crumb %}Đổi mật khẩu{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Đổi mật khẩu</h1></div>
+<section class="card narrow">
+  {% if errors %}<div class="note note-danger"><i class="bi bi-x-circle"></i>
+    <div>{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div></div>{% endif %}
+  <form method="post" class="form">
+    <label class="field"><span>Mật khẩu hiện tại <em>*</em></span>
+      <input name="mat_khau_cu" type="password" autocomplete="current-password" required></label>
+    <label class="field"><span>Mật khẩu mới <em>*</em></span>
+      <input name="mat_khau_moi" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label class="field"><span>Nhập lại mật khẩu mới <em>*</em></span>
+      <input name="nhap_lai" type="password" autocomplete="new-password" minlength="6" required></label>
+    <p class="muted small">Mật khẩu phải có ít nhất 6 ký tự.</p>
+    <div class="form-actions"><span class="spacer"></span>
+      <a class="btn btn-ghost" href="{{ url_for('thoi_khoa_bieu') }}">Hủy</a>
+      <button class="btn btn-primary">Lưu mật khẩu mới</button></div>
+  </form>
+</section>
+{% endblock %}

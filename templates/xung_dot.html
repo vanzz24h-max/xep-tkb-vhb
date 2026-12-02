@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Xung đột{% endblock %}
+{% block crumb %}Kiểm tra xung đột{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Kiểm tra xung đột</h1>
+  <p class="muted">Học kỳ {{ hoc_ky }} · tìm các tiết trùng giảng viên, lớp hoặc phòng.</p></div>
+  <form method="get" class="btn-group"><input name="hoc_ky" value="{{ hoc_ky }}" list="hkList" size="10" class="mini-input">
+    <datalist id="hkList">{% for h in hoc_ky_list %}<option value="{{ h }}">{% endfor %}</datalist>
+    <button class="btn btn-ghost">Kiểm tra</button></form>
+</div>
+<section class="card">
+  {% if not conflicts %}
+  <div class="empty ok"><i class="bi bi-check2-circle"></i><p>Không phát hiện xung đột nào trong học kỳ {{ hoc_ky }}.</p></div>
+  {% else %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Loại</th><th>Đối tượng</th><th>Thời điểm</th><th>Hai tiết bị trùng</th></tr></thead>
+    <tbody>{% for c in conflicts %}<tr>
+      <td><span class="pill pill-danger">{{ c.loai }}</span></td>
+      <td>{{ c.ten }}</td>
+      <td>{{ THU_NAME[c.thu] }}</td>
+      <td>
+        {% for s in (c.a, c.b) if s %}
+        <a class="conf-slot" href="{{ url_for('tkb_form', id=s.id) }}">{{ s.ten_mon }} · {{ s.ten_lop }} · tiết {{ s.tiet_bat_dau }}–{{ s.tiet_bat_dau + s.so_tiet - 1 }} · {{ s.ma_phong }}</a>
+        {% endfor %}
+        {% if c.chi_tiet %}<span class="muted small">Giảng viên {{ c.chi_tiet }}</span>{% endif %}
+      </td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+</section>
+{% endblock %}

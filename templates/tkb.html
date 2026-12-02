@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% block title %}Thời khóa biểu{% endblock %}
+{% block crumb %}Thời khóa biểu{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <div><h1>Thời khóa biểu {{ hoc_ky }}</h1>
+  <p class="muted">{{ tong_tiet }} buổi học{% if n_conflicts %} · <a class="text-danger" href="{{ url_for('xung_dot', hoc_ky=hoc_ky) }}">{{ n_conflicts }} xung đột</a>{% endif %}</p></div>
+  <div class="btn-group">
+    {% if is_admin %}<a class="btn btn-ghost" href="{{ url_for('tkb_form', hoc_ky=hoc_ky) }}"><i class="bi bi-plus-lg"></i> Thêm tiết</a>{% endif %}
+    {% if me and me.role == 'giang_vien' %}<a class="btn btn-ghost" href="{{ url_for('lich_ban') }}"><i class="bi bi-slash-circle"></i> Đăng ký lịch bận</a>{% endif %}
+    <a class="btn btn-ghost" href="{{ url_for('xuat_excel', hoc_ky=hoc_ky, xem=xem, doi_tuong=sel or '') }}"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</a>
+    <a class="btn btn-ghost" href="{{ url_for('xuat_csv', hoc_ky=hoc_ky) }}"><i class="bi bi-download"></i> Xuất CSV</a>
+    <button class="btn btn-ghost" type="button" onclick="window.print()"><i class="bi bi-printer"></i> In</button>
+    {% if is_admin %}
+    <form method="post" action="{{ url_for('xep_tkb') }}" data-confirm="Thời khóa biểu {{ hoc_ky }} hiện tại sẽ bị thay bằng kết quả xếp mới." data-title="Xếp lại tự động?" data-ok-label="Xếp tự động" data-ok-class="btn-primary">
+      <input type="hidden" name="hoc_ky" value="{{ hoc_ky }}">
+      <label class="field inline" title="Số tiết tối đa một giảng viên được dạy trong một ngày"><span>Tối đa</span>
+        <input type="number" name="max_tiet_gv" value="6" min="1" max="{{ SO_TIET_NGAY }}" class="mini-input" style="width:64px"><span>tiết/ngày/GV</span></label>
+      <button class="btn btn-primary"><i class="bi bi-magic"></i> Xếp tự động</button></form>
+    {% endif %}
+  </div>
+</div>
+
+<form class="toolbar card no-print" method="get">
+  <button type="submit" id="defBtn" name="xem" value="{{ xem }}" class="sr-only" tabindex="-1" aria-hidden="true"></button>
+  <label class="field inline"><span>Học kỳ</span>
+    <input name="hoc_ky" value="{{ hoc_ky }}" list="hkList" size="10">
+    <datalist id="hkList">{% for h in hoc_ky_list %}<option value="{{ h }}">{% endfor %}</datalist></label>
+  {% if is_admin %}
+  <div class="seg" role="tablist" aria-label="Xem theo">
+    {% for k, lbl in (('lop','Theo lớp'),('gv','Theo giảng viên'),('phong','Theo phòng')) %}
+    <button name="xem" value="{{ k }}" class="{{ 'on' if xem == k }}" type="submit" formaction="{{ url_for('thoi_khoa_bieu') }}" onclick="this.form.doi_tuong.value=''">{{ lbl }}</button>
+    {% endfor %}
+  </div>
+  <label class="field inline"><span>{{ xem_label }}</span>
+    <select name="doi_tuong" onchange="this.form.requestSubmit(document.getElementById('defBtn'))">
+      <option value="">Tất cả</option>
+      {% for e in ents %}<option value="{{ e.id }}" {{ 'selected' if sel == e.id }}>{{ e.name }}</option>{% endfor %}
+    </select></label>
+  {% endif %}
+  <button class="btn btn-ghost" type="submit" name="xem" value="{{ xem }}">Xem</button>
+  {% if is_admin %}
+  <button class="btn btn-ghost danger-text" type="submit" form="delAllForm"
+          onclick="return confirm('Xóa toàn bộ thời khóa biểu {{ hoc_ky }}?')"><i class="bi bi-trash3"></i> Xóa hết</button>
+  {% endif %}
+</form>
+{% if is_admin %}
+<form id="delAllForm" method="post" action="{{ url_for('tkb_delete_all') }}"><input type="hidden" name="hoc_ky" value="{{ hoc_ky }}"></form>
+<form class="toolbar card no-print" method="post" action="{{ url_for('sao_chep_tkb') }}"
+      data-confirm="Nếu học kỳ đích đã có thời khóa biểu thì sẽ bị thay bằng bản sao." data-title="Sao chép thời khóa biểu?" data-ok-label="Sao chép" data-ok-class="btn-primary">
+  <label class="field inline"><span>Sao chép từ</span>
+    <input name="nguon" value="{{ hoc_ky }}" list="hkList" size="10" required></label>
+  <label class="field inline"><span>sang học kỳ</span>
+    <input name="dich" placeholder="VD: HK2-2024" size="12" required></label>
+  <button class="btn btn-ghost" type="submit"><i class="bi bi-files"></i> Sao chép</button>
+</form>
+{% endif %}
+
+{% if not grids %}
+<section class="card"><div class="empty"><i class="bi bi-calendar3-week"></i>
+  <p>Học kỳ {{ hoc_ky }} chưa có thời khóa biểu.</p>
+  {% if is_admin %}<form method="post" action="{{ url_for('xep_tkb') }}"><input type="hidden" name="hoc_ky" value="{{ hoc_ky }}">
+    <button class="btn btn-primary"><i class="bi bi-magic"></i> Xếp tự động ngay</button></form>{% endif %}</div></section>
+{% endif %}
+
+{% for grid in grids %}
+<section class="card tkb-card">
+  <div class="tkb-head"><h2>{{ xem_label }} {{ grid.name }}</h2><span class="muted">{{ grid.tong }} tiết / tuần</span></div>
+  <div class="table-wrap"><table class="tkb">
+    <thead><tr><th class="corner"></th>{% for t in THU_LIST %}<th>{{ THU_NAME[t] }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for t in range(1, SO_TIET_NGAY + 1) %}
+    <tr class="{{ 'sep' if t == 7 }}">
+      <th class="tiet"><b>Tiết {{ t }}</b><small>{{ TIET_GIO[t] }}</small></th>
+      {% for cell in grid.cells[t] %}
+        {% if cell == 'skip' %}
+        {% elif cell %}
+          <td rowspan="{{ cell.rowspan }}" class="has"><a class="slot c{{ cell.color }}"{% if is_admin %} href="{{ url_for('tkb_form', id=cell.id) }}" title="Bấm để sửa"{% endif %}>
+            <b>{{ cell.ten_mon }}</b>
+            {% if xem == 'lop' %}<span>{{ cell.ten_gv }}</span>{% elif xem == 'gv' %}<span>{{ cell.ten_lop }}</span>{% else %}<span>{{ cell.ten_lop }} · {{ cell.ten_gv }}</span>{% endif %}
+            <em>{% if xem != 'phong' %}Phòng {{ cell.ma_phong }} · {% endif %}tiết {{ cell.tiet_bat_dau }}–{{ cell.tiet_bat_dau + cell.so_tiet - 1 }}</em></a></td>
+        {% else %}
+          <td class="empty-cell">{% if is_admin %}<a href="{{ url_for('tkb_form', hoc_ky=hoc_ky, thu=THU_LIST[loop.index0], tiet=t) }}" class="no-print" title="Thêm tiết vào ô này">+</a>{% endif %}</td>
+        {% endif %}
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody></table></div>
+</section>
+{% endfor %}
+{% endblock %}

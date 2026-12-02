@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Tài khoản{% endblock %}
+{% block crumb %}Hệ thống / Tài khoản{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Tài khoản</h1>
+  <p class="muted">{{ rows|length }} tài khoản · giảng viên và sinh viên có mật khẩu mặc định 123456</p></div>
+  <form method="post" action="{{ url_for('tai_khoan_tao_thieu') }}">
+    <button class="btn btn-primary"><i class="bi bi-person-plus"></i> Tạo tài khoản còn thiếu</button></form>
+</div>
+<section class="card flush">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Lớp</th><th>Vai trò</th><th class="act"></th></tr></thead>
+    <tbody>
+    {% for r in rows %}<tr>
+      <td><span class="code">{{ r.username }}</span></td>
+      <td>{{ r.ho_ten or '' }}</td>
+      <td>{{ r.ten_lop or '' }}</td>
+      <td><span class="pill {{ 'pill-danger' if r.role == 'admin' else ('pill-lab' if r.role == 'giang_vien' else 'pill-theory') }}">{{ ROLE_NAME[r.role] }}</span></td>
+      <td class="act">
+        {% if r.role != 'admin' %}
+        <form method="post" action="{{ url_for('tai_khoan_reset', id=r.id) }}" data-confirm="Mật khẩu của {{ r.username }} sẽ được đặt lại về 123456." data-title="Đặt lại mật khẩu?" data-ok-label="Đặt lại" data-ok-class="btn-primary">
+          <button class="btn btn-ghost" title="Đặt lại mật khẩu"><i class="bi bi-arrow-counterclockwise"></i> Đặt lại</button></form>
+        <form method="post" action="{{ url_for('tai_khoan_xoa', id=r.id) }}" data-confirm="Người này sẽ không đăng nhập được nữa." data-title="Xóa tài khoản {{ r.username }}?">
+          <button class="icon-btn danger" title="Xóa tài khoản"><i class="bi bi-trash3"></i></button></form>
+        {% endif %}
+      </td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endblock %}
