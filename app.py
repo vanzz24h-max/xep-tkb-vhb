@@ -99,14 +99,15 @@ ENTITIES = {
     'phan-cong': {
         'table': 'phan_cong', 'title': 'Phân công giảng dạy', 'singular': 'phân công',
         'icon': 'bi-diagram-3', 'order': 'id',
-        'list_sql': f"""
+        'list_sql': """
             SELECT pc.id, gv.ten_gv, m.ma_mon || ' - ' || m.ten_mon AS mon, l.ten_lop, pc.so_tiet_tuan,
                    (SELECT COALESCE(SUM(t.so_tiet), 0) FROM thoi_khoa_bieu t
-                     WHERE t.phan_cong_id = pc.id AND t.hoc_ky = '{DEFAULT_HK}') AS da_xep
+                     WHERE t.phan_cong_id = pc.id AND t.hoc_ky = pc.hoc_ky) AS da_xep
             FROM phan_cong pc
             JOIN giang_vien gv ON pc.giang_vien_id = gv.id
             JOIN mon_hoc m ON pc.mon_hoc_id = m.id
             JOIN lop_hoc l ON pc.lop_hoc_id = l.id
+            WHERE pc.hoc_ky = ?
             ORDER BY l.ten_lop, gv.ten_gv""",
         'fields': [
             {'name': 'giang_vien_id', 'label': 'Giảng viên', 'type': 'select', 'required': True,
@@ -185,7 +186,8 @@ def init_db():
             giang_vien_id INTEGER REFERENCES giang_vien(id),
             mon_hoc_id INTEGER REFERENCES mon_hoc(id),
             lop_hoc_id INTEGER REFERENCES lop_hoc(id),
-            so_tiet_tuan INTEGER DEFAULT 3
+            so_tiet_tuan INTEGER DEFAULT 3,
+            hoc_ky TEXT NOT NULL DEFAULT 'HK1-2024'
         );
         CREATE TABLE IF NOT EXISTS thoi_khoa_bieu (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -348,6 +350,23 @@ def migrate_lop_hoc():
                        (id_, ten_nganh.get(ma_nganh, ma_lop), ma_nganh, ten_lop, si_so, khoa))
         db.executescript("DROP TABLE lop_hoc; ALTER TABLE lop_hoc_moi RENAME TO lop_hoc;")
         db.execute("PRAGMA foreign_keys = ON")
+        db.commit()
+    db.close()
+
+
+def migrate_phan_cong_hoc_ky():
+    """Phân công giảng dạy gắn theo học kỳ. Dữ liệu cũ thuộc HK1-2024; học kỳ khác đã có TKB thì nhân bản phân công."""
+    db = sqlite3.connect(DATABASE)
+    if 'hoc_ky' not in [r[1] for r in db.execute("PRAGMA table_info(phan_cong)")]:
+        goc = [r[0] for r in db.execute("SELECT id FROM phan_cong")]
+        db.execute(f"ALTER TABLE phan_cong ADD COLUMN hoc_ky TEXT NOT NULL DEFAULT '{DEFAULT_HK}'")
+        for (h,) in db.execute("SELECT DISTINCT hoc_ky FROM thoi_khoa_bieu WHERE hoc_ky != ?", (DEFAULT_HK,)).fetchall():
+            for old in goc:
+                new = db.execute("""INSERT INTO phan_cong (giang_vien_id, mon_hoc_id, lop_hoc_id, so_tiet_tuan, hoc_ky)
+                                    SELECT giang_vien_id, mon_hoc_id, lop_hoc_id, so_tiet_tuan, ? FROM phan_cong WHERE id=?""",
+                                (h, old)).lastrowid
+                db.execute("UPDATE thoi_khoa_bieu SET phan_cong_id=? WHERE hoc_ky=? AND phan_cong_id=?", (new, h, old))
+                db.execute("UPDATE xep_bao_cao SET phan_cong_id=? WHERE hoc_ky=? AND phan_cong_id=?", (new, h, old))
         db.commit()
     db.close()
 
@@ -679,21 +698,45 @@ def sao_chep_tkb():
     if nguon == dich:
         flash('Học kỳ nguồn và học kỳ đích phải khác nhau.', 'danger')
         return redirect(url_for('thoi_khoa_bieu', hoc_ky=back))
+    pcs = query("SELECT id, giang_vien_id, mon_hoc_id, lop_hoc_id, so_tiet_tuan FROM phan_cong WHERE hoc_ky=?", (nguon,))
+    if not pcs:
+        flash(f'Học kỳ {nguon} chưa có phân công để sao chép.', 'danger')
+        return redirect(url_for('thoi_khoa_bieu', hoc_ky=back))
     rows = query("""SELECT phan_cong_id, phong_hoc_id, thu, tiet_bat_dau, so_tiet
                     FROM thoi_khoa_bieu WHERE hoc_ky=?""", (nguon,))
-    if not rows:
-        flash(f'Học kỳ {nguon} chưa có thời khóa biểu để sao chép.', 'danger')
-        return redirect(url_for('thoi_khoa_bieu', hoc_ky=back))
     db = get_db()
+    # Xóa phân công và thời khóa biểu cũ của học kỳ đích, rồi nhân bản từ học kỳ nguồn
     db.execute("DELETE FROM thoi_khoa_bieu WHERE hoc_ky=?", (dich,))
+    db.execute("DELETE FROM thoi_khoa_bieu WHERE phan_cong_id IN (SELECT id FROM phan_cong WHERE hoc_ky=?)", (dich,))
+    db.execute("DELETE FROM xep_bao_cao WHERE hoc_ky=?", (dich,))
+    db.execute("DELETE FROM phan_cong WHERE hoc_ky=?", (dich,))
+    anh_xa = {}
+    for p in pcs:
+        anh_xa[p['id']] = db.execute(
+            "INSERT INTO phan_cong (giang_vien_id, mon_hoc_id, lop_hoc_id, so_tiet_tuan, hoc_ky) VALUES (?,?,?,?,?)",
+            (p['giang_vien_id'], p['mon_hoc_id'], p['lop_hoc_id'], p['so_tiet_tuan'], dich)).lastrowid
     db.executemany("""INSERT INTO thoi_khoa_bieu (phan_cong_id, phong_hoc_id, thu, tiet_bat_dau, so_tiet, hoc_ky)
-                      VALUES (?,?,?,?,?,?)""", [tuple(r) + (dich,) for r in rows])
+                      VALUES (?,?,?,?,?,?)""",
+                   [(anh_xa[r['phan_cong_id']], r['phong_hoc_id'], r['thu'], r['tiet_bat_dau'], r['so_tiet'], dich)
+                    for r in rows if r['phan_cong_id'] in anh_xa])
     db.commit()
-    log_action('Sao chép TKB', f'{nguon} → {dich}: {len(rows)} buổi học')
-    flash(f'Đã sao chép {len(rows)} buổi học từ {nguon} sang {dich}.', 'success')
+    log_action('Sao chép TKB', f'{nguon} → {dich}: {len(pcs)} phân công, {len(rows)} buổi học')
+    flash(f'Đã sao chép {len(pcs)} phân công và {len(rows)} buổi học từ {nguon} sang {dich}.', 'success')
     return redirect(url_for('thoi_khoa_bieu', hoc_ky=dich))
 
 # ===================== TIỆN ÍCH =====================
+
+def current_hk():
+    """Học kỳ đang xem, dùng chung cho mọi trang. Chọn ở trang Tổng quan (hk + nam) hoặc ?hoc_ky=...,
+    được nhớ trong phiên đăng nhập nên Thời khóa biểu và Phân công tự đổi theo."""
+    hk, nam = request.values.get('hk', '').strip(), request.values.get('nam', '').strip()
+    if re.fullmatch(r'HK[1-3]', hk) and re.fullmatch(r'\d{4}', nam):
+        v = f'{hk}-{nam}'
+    else:
+        v = (request.values.get('hoc_ky') or session.get('hoc_ky') or DEFAULT_HK).strip()[:30] or DEFAULT_HK
+    session['hoc_ky'] = v
+    return v
+
 
 def norm(s):
     """Bỏ dấu + hạ chữ thường để tìm kiếm tiếng Việt."""
@@ -709,24 +752,24 @@ def inject_globals():
     n_conf = 0
     if is_admin_user():
         try:
-            n_conf = len(find_conflicts(request.args.get('hoc_ky', DEFAULT_HK)))
+            n_conf = len(find_conflicts(current_hk()))
         except Exception:
             n_conf = 0
     return dict(me=current_user(), is_admin=is_admin_user(), ROLE_NAME=ROLE_NAME,
                 NAV_ENTITIES=ENTITIES, THU_LIST=THU_LIST, THU_NAME=THU_NAME,
-                TIET_GIO=TIET_GIO, SO_TIET_NGAY=SO_TIET_NGAY, DEFAULT_HK=DEFAULT_HK,
+                TIET_GIO=TIET_GIO, SO_TIET_NGAY=SO_TIET_NGAY, DEFAULT_HK=DEFAULT_HK, CUR_HK=current_hk(),
                 LOAI_PHONG=LOAI_PHONG, nav_conflicts=n_conf)
 
 def all_hoc_ky():
-    rows = query("SELECT DISTINCT hoc_ky FROM thoi_khoa_bieu ORDER BY hoc_ky")
+    rows = query("SELECT hoc_ky FROM thoi_khoa_bieu UNION SELECT hoc_ky FROM phan_cong")
     return sorted({DEFAULT_HK} | {r['hoc_ky'] for r in rows})
 
 SLOT_SQL = """
     SELECT tkb.id, tkb.thu, tkb.tiet_bat_dau, tkb.so_tiet, tkb.phan_cong_id, tkb.phong_hoc_id,
            m.id AS mon_id, m.ten_mon, m.ma_mon,
            gv.id AS gv_id, gv.ten_gv,
-           l.id AS lop_id, l.ten_lop, l.ma_lop,
-           ph.ma_phong
+           l.id AS lop_id, l.ten_lop, l.ma_lop, l.si_so,
+           ph.ma_phong, ph.suc_chua, ph.loai_phong AS phong_loai, m.loai_phong AS mon_loai
     FROM thoi_khoa_bieu tkb
     JOIN phan_cong pc ON tkb.phan_cong_id = pc.id
     JOIN mon_hoc m ON pc.mon_hoc_id = m.id
@@ -743,8 +786,15 @@ def get_slots(hoc_ky):
 def overlap(s1, n1, s2, n2):
     return s1 <= s2 + n2 - 1 and s2 <= s1 + n1 - 1
 
+def phong_hop_loai(mon_loai, phong_loai):
+    """Phòng thường và hội trường dùng thay nhau được; phòng máy / thực hành phải đúng loại."""
+    nhom = ('Thuong', 'Hoi truong')
+    return mon_loai == phong_loai or (mon_loai in nhom and phong_loai in nhom)
+
+
 def find_conflicts(hoc_ky):
-    """Tìm các tiết trùng giảng viên / lớp / phòng trong cùng 1 học kỳ."""
+    """Tìm các xung đột trong 1 học kỳ: trùng giảng viên / lớp / phòng, phòng nhỏ hơn sĩ số,
+    sai loại phòng, tiết vắt qua cả sáng và chiều. Xếp tay được phép lưu, nhưng mọi xung đột đều báo đỏ ở đây."""
     slots = get_slots(hoc_ky)
     out = []
     for i in range(len(slots)):
@@ -757,18 +807,32 @@ def find_conflicts(hoc_ky):
                                      ('Phòng', 'phong_hoc_id', 'ma_phong')):
                 if a[key] == b[key]:
                     out.append({'loai': kind, 'ten': a[label], 'thu': a['thu'], 'a': a, 'b': b})
+    for s_ in slots:
+        end = s_['tiet_bat_dau'] + s_['so_tiet'] - 1
+        if (s_['suc_chua'] or 0) < (s_['si_so'] or 0):
+            out.append({'loai': 'Quá sĩ số', 'ten': s_['ten_lop'], 'thu': s_['thu'], 'a': s_, 'b': None,
+                        'chi_tiet': f"phòng {s_['ma_phong']} chứa {s_['suc_chua']} người, lớp có {s_['si_so']} sinh viên"})
+        if not phong_hop_loai(s_['mon_loai'], s_['phong_loai']):
+            out.append({'loai': 'Sai loại phòng', 'ten': s_['ma_phong'], 'thu': s_['thu'], 'a': s_, 'b': None,
+                        'chi_tiet': f"môn cần {LOAI_PHONG.get(s_['mon_loai'], '')}, phòng {s_['ma_phong']} là {LOAI_PHONG.get(s_['phong_loai'], '')}"})
+        if s_['tiet_bat_dau'] <= 6 < end:
+            out.append({'loai': 'Vắt qua sáng và chiều', 'ten': s_['ten_mon'], 'thu': s_['thu'], 'a': s_, 'b': None,
+                        'chi_tiet': f"tiết {s_['tiet_bat_dau']}–{end} kéo dài qua cả buổi sáng và buổi chiều"})
     return out
 
 def check_slot(hoc_ky, pc_id, phong_id, thu, start, n, exclude=None):
-    """Kiểm tra 1 tiết học thủ công. Trả về (lỗi chặn lưu, cảnh báo)."""
+    """Kiểm tra 1 tiết học thủ công. Trả về (lỗi chặn lưu, cảnh báo xung đột).
+    Chỉ chặn khi dữ liệu không hợp lệ; trùng lịch, quá sĩ số... vẫn lưu được và báo đỏ ở mục Xung đột."""
     errors, warns = [], []
-    pc = query("""SELECT pc.giang_vien_id, pc.lop_hoc_id, l.si_so, m.loai_phong
+    pc = query("""SELECT pc.giang_vien_id, pc.lop_hoc_id, pc.hoc_ky, l.si_so, m.loai_phong
                   FROM phan_cong pc JOIN lop_hoc l ON pc.lop_hoc_id = l.id
                   JOIN mon_hoc m ON pc.mon_hoc_id = m.id WHERE pc.id = ?""", (pc_id,), one=True)
     room = query("SELECT * FROM phong_hoc WHERE id = ?", (phong_id,), one=True)
     if not pc or not room:
         return ['Phân công hoặc phòng học không tồn tại.'], []
     end = start + n - 1
+    if pc['hoc_ky'] != hoc_ky:
+        errors.append(f"Phân công này thuộc học kỳ {pc['hoc_ky']}, không phải {hoc_ky}.")
     if start < 1 or n < 1 or end > SO_TIET_NGAY:
         errors.append(f'Tiết học phải nằm trong khoảng tiết 1 – {SO_TIET_NGAY}.')
     for s in get_slots(hoc_ky):
@@ -778,17 +842,17 @@ def check_slot(hoc_ky, pc_id, phong_id, thu, start, n, exclude=None):
             continue
         t = f"tiết {s['tiet_bat_dau']}–{s['tiet_bat_dau'] + s['so_tiet'] - 1}"
         if s['gv_id'] == pc['giang_vien_id']:
-            errors.append(f"Giảng viên {s['ten_gv']} đã dạy lớp {s['ten_lop']} ({t}).")
+            warns.append(f"Xung đột: giảng viên {s['ten_gv']} đã dạy lớp {s['ten_lop']} ({t}).")
         if s['lop_id'] == pc['lop_hoc_id']:
-            errors.append(f"Lớp {s['ten_lop']} đã học môn {s['ten_mon']} ({t}).")
+            warns.append(f"Xung đột: lớp {s['ten_lop']} đã học môn {s['ten_mon']} ({t}).")
         if s['phong_hoc_id'] == phong_id:
-            errors.append(f"Phòng {s['ma_phong']} đã có lớp {s['ten_lop']} ({t}).")
+            warns.append(f"Xung đột: phòng {s['ma_phong']} đã có lớp {s['ten_lop']} ({t}).")
     if room['suc_chua'] < pc['si_so']:
-        warns.append(f"Phòng {room['ma_phong']} chứa {room['suc_chua']} người, nhỏ hơn sĩ số {pc['si_so']}.")
-    if room['loai_phong'] != pc['loai_phong']:
-        warns.append(f"Môn này cần phòng {LOAI_PHONG.get(pc['loai_phong'], '')}, nhưng {room['ma_phong']} là phòng {LOAI_PHONG.get(room['loai_phong'], '')}.")
+        warns.append(f"Xung đột: phòng {room['ma_phong']} chứa {room['suc_chua']} người, nhỏ hơn sĩ số {pc['si_so']}.")
+    if not phong_hop_loai(pc['loai_phong'], room['loai_phong']):
+        warns.append(f"Xung đột: môn này cần phòng {LOAI_PHONG.get(pc['loai_phong'], '')}, nhưng {room['ma_phong']} là phòng {LOAI_PHONG.get(room['loai_phong'], '')}.")
     if start <= 6 < end:
-        warns.append('Tiết học kéo dài qua cả buổi sáng và buổi chiều.')
+        warns.append('Xung đột: tiết học kéo dài qua cả buổi sáng và buổi chiều.')
     return errors, warns
 
 # ===================== TỔNG QUAN =====================
@@ -807,10 +871,11 @@ def hoc_ky_options(hoc_ky):
     nam_default = int(HK_RE.fullmatch(DEFAULT_HK).group(2))
     nam_nay = datetime.now().year
     nams = set(range(min(nam_default, nam_nay) - 2, max(nam_default, nam_nay) + 4))
-    nams |= {int(HK_RE.fullmatch(k).group(2)) for k in co_du_lieu if HK_RE.fullmatch(k)}
+    co_pc = {r['hoc_ky'] for r in query("SELECT DISTINCT hoc_ky FROM phan_cong")}
+    nams |= {int(HK_RE.fullmatch(k).group(2)) for k in set(co_du_lieu) | co_pc if HK_RE.fullmatch(k)}
     if cur_nam:
         nams.add(cur_nam)
-    ds = sorted(set(co_du_lieu) | {DEFAULT_HK, hoc_ky},
+    ds = sorted(set(co_du_lieu) | co_pc | {DEFAULT_HK, hoc_ky},
                 key=lambda k: ((int(HK_RE.fullmatch(k).group(2)), HK_RE.fullmatch(k).group(1)) if HK_RE.fullmatch(k) else (0, k)),
                 reverse=True)
     return {
@@ -823,11 +888,7 @@ def hoc_ky_options(hoc_ky):
 
 @app.route('/')
 def index():
-    hk, nam = request.args.get('hk', '').strip(), request.args.get('nam', '').strip()
-    if re.fullmatch(r'HK[1-3]', hk) and re.fullmatch(r'\d{4}', nam):
-        hoc_ky = f'{hk}-{nam}'
-    else:
-        hoc_ky = request.args.get('hoc_ky', DEFAULT_HK).strip()[:30] or DEFAULT_HK
+    hoc_ky = current_hk()
     stats = [
         ('Giảng viên', 'giang_vien', 'bi-person-badge', 'giang-vien'),
         ('Phòng học', 'phong_hoc', 'bi-door-open', 'phong-hoc'),
@@ -835,13 +896,16 @@ def index():
         ('Lớp học', 'lop_hoc', 'bi-people', 'lop-hoc'),
         ('Phân công', 'phan_cong', 'bi-diagram-3', 'phan-cong'),
     ]
-    stat_cards = [(label, query(f"SELECT COUNT(*) AS c FROM {t}", one=True)['c'], icon, slug)
+    stat_cards = [(label,
+                   query(f"SELECT COUNT(*) AS c FROM {t}" + (" WHERE hoc_ky=?" if t == 'phan_cong' else ""),
+                         (hoc_ky,) if t == 'phan_cong' else (), one=True)['c'],
+                   icon, slug)
                   for label, t, icon, slug in stats]
     n_tkb = query("SELECT COUNT(*) AS c FROM thoi_khoa_bieu WHERE hoc_ky=?", (hoc_ky,), one=True)['c']
 
     load = query("""SELECT gv.ten_gv, COALESCE(SUM(pc.so_tiet_tuan), 0) AS tong
-                    FROM giang_vien gv LEFT JOIN phan_cong pc ON pc.giang_vien_id = gv.id
-                    GROUP BY gv.id ORDER BY tong DESC, gv.ten_gv""")
+                    FROM giang_vien gv LEFT JOIN phan_cong pc ON pc.giang_vien_id = gv.id AND pc.hoc_ky = ?
+                    GROUP BY gv.id ORDER BY tong DESC, gv.ten_gv""", (hoc_ky,))
     max_load = max([r['tong'] for r in load] + [1])
 
     cap = len(THU_LIST) * SO_TIET_NGAY
@@ -854,12 +918,12 @@ def index():
     unscheduled = query("""
         SELECT pc.id, gv.ten_gv, m.ten_mon, l.ten_lop, pc.so_tiet_tuan,
                COALESCE((SELECT SUM(t.so_tiet) FROM thoi_khoa_bieu t
-                          WHERE t.phan_cong_id = pc.id AND t.hoc_ky = ?), 0) AS da_xep
+                          WHERE t.phan_cong_id = pc.id AND t.hoc_ky = pc.hoc_ky), 0) AS da_xep
         FROM phan_cong pc
         JOIN giang_vien gv ON pc.giang_vien_id = gv.id
         JOIN mon_hoc m ON pc.mon_hoc_id = m.id
         JOIN lop_hoc l ON pc.lop_hoc_id = l.id
-        WHERE da_xep < pc.so_tiet_tuan
+        WHERE pc.hoc_ky = ? AND da_xep < pc.so_tiet_tuan
         ORDER BY l.ten_lop""", (hoc_ky,))
 
     reasons = {r['phan_cong_id']: r['chi_tiet'] for r in query(
@@ -901,12 +965,15 @@ def resolve_fields(ent):
 def crud_list(slug):
     ent = get_ent(slug)
     sql = ent.get('list_sql') or f"SELECT * FROM {ent['table']} ORDER BY {ent['order']}"
-    rows = query(sql)
+    hk = current_hk()
+    rows = query(sql, (hk,) if slug == 'phan-cong' else ())
+    if slug == 'phan-cong':
+        ent = dict(ent, title=f"{ent['title']} · {hk}")
     q = request.args.get('q', '').strip()
     if q:
         nq = norm(q)
         rows = [r for r in rows if any(nq in norm(r[c[0]]) for c in ent['cols'])]
-    return render_template('list.html', slug=slug, ent=ent, rows=rows, q=q)
+    return render_template('list.html', slug=slug, ent=ent, rows=rows, q=q, hoc_ky=hk)
 
 @app.route('/danh-muc/<slug>/them', methods=['GET', 'POST'], defaults={'id': None})
 @app.route('/danh-muc/<slug>/sua/<int:id>', methods=['GET', 'POST'])
@@ -931,8 +998,12 @@ def crud_form(slug, id):
             cols = [f['name'] for f in fields]
             try:
                 if id is None:
-                    execute(f"INSERT INTO {ent['table']} ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
-                            [vals[c] for c in cols])
+                    ins_cols, ins_vals = list(cols), [vals[c] for c in cols]
+                    if slug == 'phan-cong':          # phân công mới thuộc học kỳ đang xem
+                        ins_cols.append('hoc_ky')
+                        ins_vals.append(current_hk())
+                    execute(f"INSERT INTO {ent['table']} ({','.join(ins_cols)}) VALUES ({','.join('?' * len(ins_cols))})",
+                            ins_vals)
                     log_action('Thêm ' + ent['singular'], summarize(vals))
                     flash(f"Đã thêm {ent['singular']}.", 'success')
                     if slug in ('giang-vien', 'sinh-vien'):
@@ -953,6 +1024,8 @@ def crud_form(slug, id):
         vals = dict(row)
     else:
         vals = {f['name']: f.get('default', '') for f in fields}
+    if slug == 'phan-cong':
+        ent = dict(ent, title=f"{ent['title']} · {current_hk()}")
     return render_template('form.html', slug=slug, ent=ent, fields=fields, vals=vals,
                            errors=errors, editing=id is not None)
 
@@ -975,7 +1048,7 @@ def crud_delete(slug, id):
 
 @app.route('/thoi-khoa-bieu')
 def thoi_khoa_bieu():
-    hoc_ky = request.args.get('hoc_ky', DEFAULT_HK).strip() or DEFAULT_HK
+    hoc_ky = current_hk()
     xem = request.args.get('xem', 'lop')
     if xem not in ('lop', 'gv', 'phong'):
         xem = 'lop'
@@ -1024,18 +1097,19 @@ def thoi_khoa_bieu():
 
 @app.route('/xep-tkb', methods=['POST'])
 def xep_tkb():
-    hoc_ky = request.form.get('hoc_ky', DEFAULT_HK).strip() or DEFAULT_HK
+    hoc_ky = current_hk()
     phan_congs = query("""
         SELECT pc.id, pc.giang_vien_id, pc.mon_hoc_id, pc.lop_hoc_id, pc.so_tiet_tuan,
                l.si_so, m.loai_phong as mon_loai_phong
         FROM phan_cong pc
         JOIN lop_hoc l ON pc.lop_hoc_id = l.id
         JOIN mon_hoc m ON pc.mon_hoc_id = m.id
-    """)
+        WHERE pc.hoc_ky = ?
+    """, (hoc_ky,))
     phong_hocs = query("SELECT * FROM phong_hoc")
 
     if not phan_congs:
-        flash('Chưa có phân công nào. Hãy thêm phân công trước khi xếp thời khóa biểu.', 'danger')
+        flash(f'Học kỳ {hoc_ky} chưa có phân công nào. Hãy thêm phân công (mục Phân công) trước khi xếp thời khóa biểu.', 'danger')
         return redirect(url_for('thoi_khoa_bieu', hoc_ky=hoc_ky))
     if not phong_hocs:
         flash('Chưa có phòng học nào. Hãy thêm phòng học trước.', 'danger')
@@ -1083,17 +1157,23 @@ def xep_tkb():
 @app.route('/tkb/sua/<int:id>', methods=['GET', 'POST'])
 def tkb_form(id):
     errors, warns = [], []
+    hk_form = current_hk()
+    if id is not None and request.method == 'GET':
+        r0 = query("SELECT hoc_ky FROM thoi_khoa_bieu WHERE id=?", (id,), one=True)
+        if r0:
+            hk_form = r0['hoc_ky']
     pcs = query("""SELECT pc.id, gv.ten_gv, m.ten_mon, l.ten_lop, pc.so_tiet_tuan
                    FROM phan_cong pc
                    JOIN giang_vien gv ON pc.giang_vien_id = gv.id
                    JOIN mon_hoc m ON pc.mon_hoc_id = m.id
                    JOIN lop_hoc l ON pc.lop_hoc_id = l.id
-                   ORDER BY l.ten_lop, m.ten_mon""")
+                   WHERE pc.hoc_ky = ?
+                   ORDER BY l.ten_lop, m.ten_mon""", (hk_form,))
     rooms = query("SELECT * FROM phong_hoc ORDER BY ma_phong")
 
     if request.method == 'POST':
         try:
-            vals = {'hoc_ky': request.form.get('hoc_ky', DEFAULT_HK).strip() or DEFAULT_HK,
+            vals = {'hoc_ky': current_hk(),
                     'phan_cong_id': int(request.form['phan_cong_id']),
                     'phong_hoc_id': int(request.form['phong_hoc_id']),
                     'thu': int(request.form['thu']),
@@ -1120,7 +1200,9 @@ def tkb_form(id):
                 log_action('Sửa tiết', f'#{id}: ' + summarize(vals))
                 flash('Đã cập nhật tiết học.', 'success')
             for w in warns:
-                flash(w, 'warning')
+                flash(w, 'danger' if w.startswith('Xung đột') else 'warning')
+            if any(w.startswith('Xung đột') for w in warns):
+                flash('Tiết học đã được lưu nhưng đang có xung đột (báo đỏ). Hãy vào mục "Xung đột" để xem và đổi lại.', 'danger')
             return redirect(url_for('thoi_khoa_bieu', hoc_ky=vals['hoc_ky']))
     elif id is not None:
         row = query("SELECT * FROM thoi_khoa_bieu WHERE id=?", (id,), one=True)
@@ -1128,7 +1210,7 @@ def tkb_form(id):
             abort(404)
         vals = dict(row)
     else:
-        vals = {'hoc_ky': request.args.get('hoc_ky', DEFAULT_HK),
+        vals = {'hoc_ky': current_hk(),
                 'thu': request.args.get('thu', 2, type=int),
                 'tiet_bat_dau': request.args.get('tiet', 1, type=int),
                 'so_tiet': 3}
@@ -1145,7 +1227,7 @@ def tkb_delete(id):
 
 @app.route('/tkb/xoa-het', methods=['POST'])
 def tkb_delete_all():
-    hoc_ky = request.form.get('hoc_ky', DEFAULT_HK)
+    hoc_ky = current_hk()
     execute("DELETE FROM thoi_khoa_bieu WHERE hoc_ky=?", (hoc_ky,))
     execute("DELETE FROM xep_bao_cao WHERE hoc_ky=?", (hoc_ky,))
     log_action('Xóa toàn bộ TKB', hoc_ky)
@@ -1154,7 +1236,7 @@ def tkb_delete_all():
 
 @app.route('/xung-dot')
 def xung_dot():
-    hoc_ky = request.args.get('hoc_ky', DEFAULT_HK)
+    hoc_ky = current_hk()
     return render_template('xung_dot.html', hoc_ky=hoc_ky, conflicts=find_conflicts(hoc_ky),
                            hoc_ky_list=all_hoc_ky())
 
@@ -1162,7 +1244,7 @@ def xung_dot():
 
 @app.route('/xuat-csv')
 def xuat_csv():
-    hoc_ky = request.args.get('hoc_ky', DEFAULT_HK)
+    hoc_ky = current_hk()
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(['Thứ', 'Tiết bắt đầu', 'Giờ bắt đầu', 'Số tiết', 'Mã ngành', 'Môn học', 'Lớp', 'Giảng viên', 'Phòng'])
@@ -1182,9 +1264,9 @@ def xuat_excel():
         from openpyxl.utils import get_column_letter
     except ImportError:
         flash('Chưa cài thư viện openpyxl. Mở terminal và chạy: pip install openpyxl', 'danger')
-        return redirect(url_for('thoi_khoa_bieu', hoc_ky=request.args.get('hoc_ky', DEFAULT_HK)))
+        return redirect(url_for('thoi_khoa_bieu', hoc_ky=current_hk()))
 
-    hoc_ky = request.args.get('hoc_ky', DEFAULT_HK).strip() or DEFAULT_HK
+    hoc_ky = current_hk()
     xem = request.args.get('xem', 'lop')
     if xem not in ('lop', 'gv', 'phong'):
         xem = 'lop'
@@ -1303,7 +1385,7 @@ def xuat_excel():
 
 @app.route('/api/tkb-json')
 def api_tkb_json():
-    hoc_ky = request.args.get('hoc_ky', DEFAULT_HK)
+    hoc_ky = current_hk()
     return jsonify([{k: s[k] for k in ('thu', 'tiet_bat_dau', 'so_tiet', 'ten_mon', 'ten_gv', 'ten_lop', 'ma_phong')}
                     for s in visible_slots(get_slots(hoc_ky), current_user())])
 
@@ -1312,6 +1394,7 @@ seed_data()
 seed_sinh_vien()
 migrate_loai_phong()
 migrate_lop_hoc()
+migrate_phan_cong_hoc_ky()
 seed_users()
 
 if __name__ == '__main__':

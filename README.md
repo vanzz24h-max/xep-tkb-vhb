@@ -11,7 +11,8 @@ và cho giảng viên, sinh viên xem lịch của chính mình. Đề tài: *Ph
 - Sửa tay từng tiết (có kiểm tra trùng lịch và cảnh báo phòng nhỏ, sai loại phòng, tiết vắt qua sáng và chiều).
 - **Kiểm tra xung đột**: trùng giảng viên, lớp, hoặc phòng.
 - Xem lịch **theo lớp, theo giảng viên, theo phòng**; **xuất Excel** (mỗi lớp, giảng viên, phòng một sheet), xuất CSV, in.
-- **Sao chép** thời khóa biểu từ học kỳ này sang học kỳ khác.
+- Chọn **năm học và học kỳ** ở trang Tổng quan; phân công giảng dạy và thời khóa biểu đều theo học kỳ đang chọn (học kỳ mới bắt đầu trống, thêm phân công bằng tay).
+- **Sao chép** phân công và thời khóa biểu từ học kỳ này sang học kỳ khác.
 - Trang tổng quan: số liệu, số tiết dạy mỗi tuần của từng giảng viên, mức sử dụng phòng, các phân công còn thiếu tiết.
 - Quản lý tài khoản (đặt lại mật khẩu, xóa, tạo tài khoản còn thiếu) và xem **nhật ký thay đổi** (ai làm gì, lúc nào, từ IP nào).
 
@@ -112,6 +113,5 @@ Chỉ làm khi `debug=False` (mặc định trong `app.py`), đã đổi mật k
 ## Hạn chế đã biết
 
 - Thuật toán tham lam cho kết quả tốt nhưng không đảm bảo tối ưu toàn cục; tình huống quá chật có thể còn phân công thiếu tiết (khi đó hệ thống nêu nguyên nhân để xử lý tay).
-- Phân công chưa gắn theo học kỳ: các học kỳ dùng chung một bộ phân công.
 - Bộ đếm đăng nhập sai nằm trong bộ nhớ (tắt ứng dụng là xóa).
 - Chạy bằng máy chủ phát triển của Flask, phù hợp bài tập lớn và demo; triển khai thật nên dùng máy chủ WSGI (waitress, gunicorn) và HTTPS.
