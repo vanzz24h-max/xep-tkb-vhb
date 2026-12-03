@@ -7,7 +7,6 @@
   <p class="muted">{{ tong_tiet }} buổi học{% if n_conflicts %} · <a class="text-danger" href="{{ url_for('xung_dot', hoc_ky=hoc_ky) }}">{{ n_conflicts }} xung đột</a>{% endif %}</p></div>
   <div class="btn-group">
     {% if is_admin %}<a class="btn btn-ghost" href="{{ url_for('tkb_form', hoc_ky=hoc_ky) }}"><i class="bi bi-plus-lg"></i> Thêm tiết</a>{% endif %}
-    {% if me and me.role == 'giang_vien' %}<a class="btn btn-ghost" href="{{ url_for('lich_ban') }}"><i class="bi bi-slash-circle"></i> Đăng ký lịch bận</a>{% endif %}
     <a class="btn btn-ghost" href="{{ url_for('xuat_excel', hoc_ky=hoc_ky, xem=xem, doi_tuong=sel or '') }}"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</a>
     <a class="btn btn-ghost" href="{{ url_for('xuat_csv', hoc_ky=hoc_ky) }}"><i class="bi bi-download"></i> Xuất CSV</a>
     <button class="btn btn-ghost" type="button" onclick="window.print()"><i class="bi bi-printer"></i> In</button>

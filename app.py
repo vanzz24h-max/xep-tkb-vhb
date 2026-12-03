@@ -28,7 +28,7 @@ THU_NAME = {2: 'Thứ 2', 3: 'Thứ 3', 4: 'Thứ 4', 5: 'Thứ 5', 6: 'Thứ 6'
 SO_TIET_NGAY = 12
 TIET_GIO = {1: '07:00', 2: '07:50', 3: '08:40', 4: '09:35', 5: '10:25', 6: '11:15',
             7: '13:00', 8: '13:50', 9: '14:40', 10: '15:35', 11: '16:25', 12: '17:15'}
-LOAI_PHONG = {'Ly thuyet': 'Lý thuyết', 'Thuc hanh': 'Thực hành'}
+LOAI_PHONG = {'Thuong': 'Phòng thường', 'May': 'Phòng máy', 'Thuc hanh': 'Thực hành', 'Hoi truong': 'Hội trường'}
 LOAI_OPTS = list(LOAI_PHONG.items())
 
 # Cấu hình các danh mục (dùng chung 1 bộ route + template cho CRUD)
@@ -59,7 +59,7 @@ ENTITIES = {
         'table': 'mon_hoc', 'title': 'Môn học', 'singular': 'môn học',
         'icon': 'bi-journal-bookmark', 'order': 'ma_mon',
         'fields': [
-            {'name': 'ma_mon', 'label': 'Mã môn', 'required': True, 'placeholder': 'VD: CSDL'},
+            {'name': 'ma_mon', 'label': 'Mã ngành', 'required': True, 'placeholder': 'VD: CNTT'},
             {'name': 'ten_mon', 'label': 'Tên môn', 'required': True},
             {'name': 'so_tin_chi', 'label': 'Số tín chỉ', 'type': 'number', 'default': 3, 'min': 1},
             {'name': 'so_tiet', 'label': 'Tổng số tiết', 'type': 'number', 'default': 45, 'min': 1},
@@ -70,14 +70,15 @@ ENTITIES = {
     },
     'lop-hoc': {
         'table': 'lop_hoc', 'title': 'Lớp học', 'singular': 'lớp học',
-        'icon': 'bi-people', 'order': 'ma_lop',
+        'icon': 'bi-people', 'order': 'ma_nganh, ten_lop',
         'fields': [
-            {'name': 'ma_lop', 'label': 'Mã lớp', 'required': True, 'placeholder': 'VD: CNTT4'},
-            {'name': 'ten_lop', 'label': 'Tên lớp', 'required': True},
+            {'name': 'ma_lop', 'label': 'Tên ngành', 'required': True, 'placeholder': 'VD: Công nghệ thông tin'},
+            {'name': 'ma_nganh', 'label': 'Mã ngành', 'required': True, 'placeholder': 'VD: CNTT'},
+            {'name': 'ten_lop', 'label': 'Tên lớp', 'required': True, 'placeholder': 'VD: CNTT K3A'},
             {'name': 'si_so', 'label': 'Sĩ số', 'type': 'number', 'default': 40, 'min': 1},
             {'name': 'khoa_hoc', 'label': 'Khóa', 'placeholder': 'VD: 2024'},
         ],
-        'cols': [('ma_lop', 'Mã', 'code'), ('ten_lop', 'Tên lớp', None),
+        'cols': [('ma_nganh', 'Mã ngành', 'code'), ('ma_lop', 'Tên ngành', None), ('ten_lop', 'Tên lớp', None),
                  ('si_so', 'Sĩ số', 'num'), ('khoa_hoc', 'Khóa', None)],
     },
     'sinh-vien': {
@@ -161,7 +162,7 @@ def init_db():
             ma_phong TEXT UNIQUE NOT NULL,
             ten_phong TEXT,
             suc_chua INTEGER DEFAULT 50,
-            loai_phong TEXT DEFAULT 'Ly thuyet'
+            loai_phong TEXT DEFAULT 'Thuong'
         );
         CREATE TABLE IF NOT EXISTS mon_hoc (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -169,11 +170,12 @@ def init_db():
             ten_mon TEXT NOT NULL,
             so_tin_chi INTEGER DEFAULT 3,
             so_tiet INTEGER DEFAULT 45,
-            loai_phong TEXT DEFAULT 'Ly thuyet'
+            loai_phong TEXT DEFAULT 'Thuong'
         );
         CREATE TABLE IF NOT EXISTS lop_hoc (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ma_lop TEXT UNIQUE NOT NULL,
+            ma_lop TEXT NOT NULL,          -- hiển thị là "Tên ngành" (nhiều lớp có thể cùng ngành)
+            ma_nganh TEXT NOT NULL DEFAULT '',
             ten_lop TEXT NOT NULL,
             si_so INTEGER DEFAULT 40,
             khoa_hoc TEXT
@@ -219,13 +221,6 @@ def init_db():
             chi_tiet TEXT,
             ip TEXT
         );
-        CREATE TABLE IF NOT EXISTS lich_ban (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            giang_vien_id INTEGER NOT NULL REFERENCES giang_vien(id) ON DELETE CASCADE,
-            thu INTEGER NOT NULL,
-            tiet INTEGER NOT NULL,
-            UNIQUE (giang_vien_id, thu, tiet)
-        );
         CREATE TABLE IF NOT EXISTS xep_bao_cao (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             hoc_ky TEXT NOT NULL,
@@ -256,40 +251,40 @@ def seed_data():
             ('GV005', 'Hoàng Văn Em', 'Công nghệ thông tin');
 
         INSERT INTO phong_hoc (ma_phong, ten_phong, suc_chua, loai_phong) VALUES
-            ('A101', 'Phòng A101', 50, 'Ly thuyet'),
-            ('A102', 'Phòng A102', 50, 'Ly thuyet'),
-            ('B201', 'Phòng máy B201', 40, 'Thuc hanh'),
-            ('B202', 'Phòng máy B202', 40, 'Thuc hanh'),
-            ('C301', 'Hội trường C301', 100, 'Ly thuyet');
+            ('A101', 'Phòng A101', 50, 'Thuong'),
+            ('A102', 'Phòng A102', 50, 'Thuong'),
+            ('B201', 'Phòng máy B201', 40, 'May'),
+            ('B202', 'Phòng máy B202', 40, 'May'),
+            ('C301', 'Hội trường C301', 100, 'Hoi truong');
 
         INSERT INTO mon_hoc (ma_mon, ten_mon, so_tin_chi, so_tiet, loai_phong) VALUES
-            ('CNPM', 'Công nghệ phần mềm', 3, 45, 'Ly thuyet'),
-            ('CSDL', 'Cơ sở dữ liệu', 3, 45, 'Ly thuyet'),
-            ('LTJAVA', 'Lập trình Java', 3, 45, 'Thuc hanh'),
-            ('MANG', 'Mạng máy tính', 3, 45, 'Ly thuyet'),
-            ('PYTHON', 'Lập trình Python', 2, 30, 'Thuc hanh'),
-            ('TOANCAO', 'Toán cao cấp', 3, 45, 'Ly thuyet');
+            ('CNPM', 'Công nghệ phần mềm', 3, 45, 'Thuong'),
+            ('CSDL', 'Cơ sở dữ liệu', 3, 45, 'Thuong'),
+            ('LTJAVA', 'Lập trình Java', 3, 45, 'May'),
+            ('MANG', 'Mạng máy tính', 3, 45, 'Thuong'),
+            ('PYTHON', 'Lập trình Python', 2, 30, 'May'),
+            ('TOANCAO', 'Toán cao cấp', 3, 45, 'Thuong');
 
-        INSERT INTO lop_hoc (ma_lop, ten_lop, si_so, khoa_hoc) VALUES
-            ('CNTT1', 'CNTT K1A', 45, '2022'),
-            ('CNTT2', 'CNTT K1B', 42, '2022'),
-            ('CNTT3', 'CNTT K2A', 38, '2023'),
-            ('KT1', 'Kinh tế K1', 50, '2022');
+        INSERT INTO lop_hoc (ma_lop, ma_nganh, ten_lop, si_so, khoa_hoc) VALUES
+            ('Công nghệ thông tin', 'CNTT', 'CNTT K1A', 45, '2022'),
+            ('Công nghệ thông tin', 'CNTT', 'CNTT K1B', 42, '2022'),
+            ('Công nghệ thông tin', 'CNTT', 'CNTT K2A', 38, '2023'),
+            ('Kinh tế', 'KT', 'Kinh tế K1', 50, '2022');
     """)
     db.commit()
     gvs = {r['ma_gv']: r['id'] for r in db.execute("SELECT id, ma_gv FROM giang_vien")}
     mons = {r['ma_mon']: r['id'] for r in db.execute("SELECT id, ma_mon FROM mon_hoc")}
-    lops = {r['ma_lop']: r['id'] for r in db.execute("SELECT id, ma_lop FROM lop_hoc")}
+    lops = {r['ten_lop']: r['id'] for r in db.execute("SELECT id, ten_lop FROM lop_hoc")}
     pcs = [
-        (gvs['GV001'], mons['CNPM'], lops['CNTT1'], 3),
-        (gvs['GV001'], mons['CSDL'], lops['CNTT2'], 3),
-        (gvs['GV002'], mons['LTJAVA'], lops['CNTT1'], 3),
-        (gvs['GV002'], mons['LTJAVA'], lops['CNTT2'], 3),
-        (gvs['GV003'], mons['TOANCAO'], lops['CNTT1'], 3),
-        (gvs['GV003'], mons['TOANCAO'], lops['CNTT2'], 3),
-        (gvs['GV004'], mons['MANG'], lops['CNTT3'], 3),
-        (gvs['GV005'], mons['PYTHON'], lops['CNTT3'], 2),
-        (gvs['GV001'], mons['CNPM'], lops['KT1'], 3),
+        (gvs['GV001'], mons['CNPM'], lops['CNTT K1A'], 3),
+        (gvs['GV001'], mons['CSDL'], lops['CNTT K1B'], 3),
+        (gvs['GV002'], mons['LTJAVA'], lops['CNTT K1A'], 3),
+        (gvs['GV002'], mons['LTJAVA'], lops['CNTT K1B'], 3),
+        (gvs['GV003'], mons['TOANCAO'], lops['CNTT K1A'], 3),
+        (gvs['GV003'], mons['TOANCAO'], lops['CNTT K1B'], 3),
+        (gvs['GV004'], mons['MANG'], lops['CNTT K2A'], 3),
+        (gvs['GV005'], mons['PYTHON'], lops['CNTT K2A'], 2),
+        (gvs['GV001'], mons['CNPM'], lops['Kinh tế K1'], 3),
     ]
     db.executemany("INSERT INTO phan_cong (giang_vien_id, mon_hoc_id, lop_hoc_id, so_tiet_tuan) VALUES (?,?,?,?)", pcs)
     db.commit()
@@ -312,6 +307,47 @@ def seed_sinh_vien():
                            (f"SV{lop_id:02d}{k + 1:02d}", SAMPLE_SV[n % len(SAMPLE_SV)], lop_id))
                 n += 1
         db.execute("PRAGMA user_version = 1")
+        db.commit()
+    db.close()
+
+
+def migrate_loai_phong():
+    """Chuyển dữ liệu cũ (Lý thuyết / Thực hành) sang 4 loại phòng mới. Chạy một lần (user_version < 2)."""
+    db = sqlite3.connect(DATABASE)
+    if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+        db.execute("UPDATE phong_hoc SET loai_phong='May' WHERE loai_phong='Thuc hanh' AND lower(ten_phong) LIKE '%máy%'")
+        db.execute("UPDATE phong_hoc SET loai_phong='Hoi truong' WHERE loai_phong='Ly thuyet' AND lower(ten_phong) LIKE '%hội trường%'")
+        db.execute("UPDATE phong_hoc SET loai_phong='Thuong' WHERE loai_phong='Ly thuyet' OR loai_phong IS NULL")
+        db.execute("UPDATE mon_hoc SET loai_phong='May' WHERE loai_phong='Thuc hanh'")
+        db.execute("UPDATE mon_hoc SET loai_phong='Thuong' WHERE loai_phong='Ly thuyet' OR loai_phong IS NULL")
+        db.execute("PRAGMA user_version = 2")
+        db.commit()
+    db.close()
+
+
+def migrate_lop_hoc():
+    """Thêm cột ma_nganh và bỏ ràng buộc UNIQUE của ma_lop (cột này nay là "Tên ngành", nhiều lớp có thể trùng)."""
+    db = sqlite3.connect(DATABASE)
+    if 'ma_nganh' not in [r[1] for r in db.execute("PRAGMA table_info(lop_hoc)")]:
+        ten_nganh = {'CNTT': 'Công nghệ thông tin', 'KT': 'Kinh tế'}
+        rows = db.execute("SELECT id, ma_lop, ten_lop, si_so, khoa_hoc FROM lop_hoc").fetchall()
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.executescript("""
+            CREATE TABLE lop_hoc_moi (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ma_lop TEXT NOT NULL,
+                ma_nganh TEXT NOT NULL DEFAULT '',
+                ten_lop TEXT NOT NULL,
+                si_so INTEGER DEFAULT 40,
+                khoa_hoc TEXT
+            );
+        """)
+        for id_, ma_lop, ten_lop, si_so, khoa in rows:
+            ma_nganh = re.sub(r'\d+$', '', ma_lop or '').upper()
+            db.execute("INSERT INTO lop_hoc_moi (id, ma_lop, ma_nganh, ten_lop, si_so, khoa_hoc) VALUES (?,?,?,?,?,?)",
+                       (id_, ten_nganh.get(ma_nganh, ma_lop), ma_nganh, ten_lop, si_so, khoa))
+        db.executescript("DROP TABLE lop_hoc; ALTER TABLE lop_hoc_moi RENAME TO lop_hoc;")
+        db.execute("PRAGMA foreign_keys = ON")
         db.commit()
     db.close()
 
@@ -721,16 +757,6 @@ def find_conflicts(hoc_ky):
                                      ('Phòng', 'phong_hoc_id', 'ma_phong')):
                 if a[key] == b[key]:
                     out.append({'loai': kind, 'ten': a[label], 'thu': a['thu'], 'a': a, 'b': b})
-    # Tiết đang xếp rơi vào giờ giảng viên đã đăng ký bận
-    busy = {}
-    for r in query("SELECT giang_vien_id, thu, tiet FROM lich_ban"):
-        busy.setdefault((r['giang_vien_id'], r['thu']), set()).add(r['tiet'])
-    for s_ in slots:
-        bad = sorted(t for t in busy.get((s_['gv_id'], s_['thu']), ())
-                     if s_['tiet_bat_dau'] <= t < s_['tiet_bat_dau'] + s_['so_tiet'])
-        if bad:
-            out.append({'loai': 'Giảng viên bận', 'ten': s_['ten_gv'], 'thu': s_['thu'], 'a': s_, 'b': None,
-                        'chi_tiet': 'bận tiết ' + ', '.join(map(str, bad))})
     return out
 
 def check_slot(hoc_ky, pc_id, phong_id, thu, start, n, exclude=None):
@@ -757,10 +783,6 @@ def check_slot(hoc_ky, pc_id, phong_id, thu, start, n, exclude=None):
             errors.append(f"Lớp {s['ten_lop']} đã học môn {s['ten_mon']} ({t}).")
         if s['phong_hoc_id'] == phong_id:
             errors.append(f"Phòng {s['ma_phong']} đã có lớp {s['ten_lop']} ({t}).")
-    bad = sorted(r['tiet'] for r in query("SELECT tiet FROM lich_ban WHERE giang_vien_id=? AND thu=?",
-                                          (pc['giang_vien_id'], thu)) if start <= r['tiet'] <= end)
-    if bad:
-        warns.append(f"Giảng viên đã đăng ký bận {THU_NAME.get(thu, '')} tiết {', '.join(map(str, bad))}.")
     if room['suc_chua'] < pc['si_so']:
         warns.append(f"Phòng {room['ma_phong']} chứa {room['suc_chua']} người, nhỏ hơn sĩ số {pc['si_so']}.")
     if room['loai_phong'] != pc['loai_phong']:
@@ -771,9 +793,41 @@ def check_slot(hoc_ky, pc_id, phong_id, thu, start, n, exclude=None):
 
 # ===================== TỔNG QUAN =====================
 
+HK_LIST = [('HK1', 'Học kỳ 1'), ('HK2', 'Học kỳ 2'), ('HK3', 'Học kỳ hè')]
+HK_RE = re.compile(r'HK(\d)-(\d{4})')
+
+
+def hoc_ky_options(hoc_ky):
+    """Dữ liệu cho bộ chọn năm học / học kỳ ở trang Tổng quan (nhiều năm).
+    Mã học kỳ có dạng HK1-2024 (học kỳ 1 của năm học 2024 - 2025)."""
+    m = HK_RE.fullmatch(hoc_ky)
+    cur_hk, cur_nam = (f'HK{m.group(1)}', int(m.group(2))) if m else (None, None)
+    co_du_lieu = {r['hoc_ky']: r['n'] for r in query(
+        "SELECT hoc_ky, COUNT(*) AS n FROM thoi_khoa_bieu GROUP BY hoc_ky")}
+    nam_default = int(HK_RE.fullmatch(DEFAULT_HK).group(2))
+    nam_nay = datetime.now().year
+    nams = set(range(min(nam_default, nam_nay) - 2, max(nam_default, nam_nay) + 4))
+    nams |= {int(HK_RE.fullmatch(k).group(2)) for k in co_du_lieu if HK_RE.fullmatch(k)}
+    if cur_nam:
+        nams.add(cur_nam)
+    ds = sorted(set(co_du_lieu) | {DEFAULT_HK, hoc_ky},
+                key=lambda k: ((int(HK_RE.fullmatch(k).group(2)), HK_RE.fullmatch(k).group(1)) if HK_RE.fullmatch(k) else (0, k)),
+                reverse=True)
+    return {
+        'nam_hoc_list': [(n, f'{n} – {n + 1}') for n in sorted(nams)],
+        'hk_list': HK_LIST,
+        'cur_hk': cur_hk, 'cur_nam': cur_nam,
+        'hoc_ky_da_co': [(k, co_du_lieu.get(k, 0)) for k in ds],
+    }
+
+
 @app.route('/')
 def index():
-    hoc_ky = request.args.get('hoc_ky', DEFAULT_HK)
+    hk, nam = request.args.get('hk', '').strip(), request.args.get('nam', '').strip()
+    if re.fullmatch(r'HK[1-3]', hk) and re.fullmatch(r'\d{4}', nam):
+        hoc_ky = f'{hk}-{nam}'
+    else:
+        hoc_ky = request.args.get('hoc_ky', DEFAULT_HK).strip()[:30] or DEFAULT_HK
     stats = [
         ('Giảng viên', 'giang_vien', 'bi-person-badge', 'giang-vien'),
         ('Phòng học', 'phong_hoc', 'bi-door-open', 'phong-hoc'),
@@ -823,7 +877,8 @@ def index():
 
     return render_template('index.html', stat_cards=stat_cards, n_tkb=n_tkb, hoc_ky=hoc_ky,
                            load=load, max_load=max_load, rooms=rooms, ghi_chu=ghi_chu,
-                           unscheduled=unscheduled, conflicts=find_conflicts(hoc_ky))
+                           unscheduled=unscheduled, conflicts=find_conflicts(hoc_ky),
+                           **hoc_ky_options(hoc_ky))
 
 # ===================== CRUD DÙNG CHUNG =====================
 
@@ -986,13 +1041,11 @@ def xep_tkb():
         flash('Chưa có phòng học nào. Hãy thêm phòng học trước.', 'danger')
         return redirect(url_for('thoi_khoa_bieu', hoc_ky=hoc_ky))
 
-    lich_ban = [(r['giang_vien_id'], r['thu'], r['tiet'])
-                for r in query("SELECT giang_vien_id, thu, tiet FROM lich_ban")]
     max_gv = request.form.get('max_tiet_gv', type=int)
     if not max_gv or not 1 <= max_gv <= SO_TIET_NGAY:
         max_gv = MAX_TIET_NGAY_GV
     ket = generate_timetable([dict(r) for r in phan_congs], [dict(r) for r in phong_hocs],
-                             lich_ban, max_tiet_ngay=max_gv)
+                             max_tiet_ngay=max_gv)
     results = ket['ket_qua']
 
     execute("DELETE FROM thoi_khoa_bieu WHERE hoc_ky=?", (hoc_ky,))
@@ -1016,7 +1069,7 @@ def xep_tkb():
     for r in results:
         placed[r['phan_cong_id']] = placed.get(r['phan_cong_id'], 0) + r['so_tiet']
     thieu = [p for p in phan_congs if placed.get(p['id'], 0) < p['so_tiet_tuan']]
-    log_action('Xếp tự động', f'{hoc_ky}: {len(results)} buổi học, {len(thieu)} phân công chưa đủ tiết, tránh {len(lich_ban)} tiết bận, tối đa {max_gv} tiết/ngày/giảng viên, {len(ket["canh_bao"])} lưu ý')
+    log_action('Xếp tự động', f'{hoc_ky}: {len(results)} buổi học, {len(thieu)} phân công chưa đủ tiết, tối đa {max_gv} tiết/ngày/giảng viên, {len(ket["canh_bao"])} lưu ý')
     flash(f'Đã xếp xong {len(results)} buổi học cho {hoc_ky} (mỗi giảng viên tối đa {max_gv} tiết/ngày).', 'success')
     if thieu:
         flash(f'Có {len(thieu)} phân công chưa xếp đủ tiết. Xem nguyên nhân và gợi ý ở mục "Tổng quan", '
@@ -1099,55 +1152,6 @@ def tkb_delete_all():
     flash(f'Đã xóa toàn bộ thời khóa biểu {hoc_ky}.', 'warning')
     return redirect(url_for('thoi_khoa_bieu', hoc_ky=hoc_ky))
 
-@app.route('/lich-ban', methods=['GET', 'POST'])
-def lich_ban():
-    """Giảng viên đăng ký các tiết không dạy được; admin xem / sửa giúp bất kỳ giảng viên nào."""
-    u = current_user()
-    if u['role'] == 'sinh_vien':
-        flash('Bạn không có quyền vào trang này.', 'danger')
-        return redirect(url_for('thoi_khoa_bieu'))
-    gvs = None
-    if u['role'] == 'giang_vien':
-        gid = u['giang_vien_id']
-    else:
-        gvs = [dict(r) for r in query("SELECT id, ten_gv FROM giang_vien ORDER BY ten_gv")]
-        raw = request.form.get('gv') if request.method == 'POST' else request.args.get('gv')
-        gid = int(raw) if raw and raw.isdigit() else (gvs[0]['id'] if gvs else None)
-    gv = query("SELECT id, ma_gv, ten_gv FROM giang_vien WHERE id=?", (gid,), one=True) if gid else None
-    if not gv:
-        flash('Chưa có giảng viên nào để đăng ký lịch bận.', 'warning')
-        return redirect(url_for('thoi_khoa_bieu'))
-    hoc_ky = request.values.get('hoc_ky', DEFAULT_HK).strip() or DEFAULT_HK
-    mine = [s for s in get_slots(hoc_ky) if s['gv_id'] == gv['id']]
-
-    if request.method == 'POST':
-        chosen = set()
-        for v in request.form.getlist('busy'):
-            m = re.fullmatch(r'([2-7])-(\d{1,2})', v)
-            if m and 1 <= int(m.group(2)) <= SO_TIET_NGAY:
-                chosen.add((int(m.group(1)), int(m.group(2))))
-        db = get_db()
-        db.execute("DELETE FROM lich_ban WHERE giang_vien_id=?", (gv['id'],))
-        db.executemany("INSERT INTO lich_ban (giang_vien_id, thu, tiet) VALUES (?,?,?)",
-                       [(gv['id'], t, ti) for t, ti in sorted(chosen)])
-        db.commit()
-        log_action('Cập nhật lịch bận', f"{gv['ten_gv']}: {len(chosen)} tiết")
-        flash(f"Đã lưu lịch bận của {gv['ten_gv']} ({len(chosen)} tiết).", 'success')
-        n_xung = sum(1 for s_ in mine
-                     if any((s_['thu'], t) in chosen for t in range(s_['tiet_bat_dau'], s_['tiet_bat_dau'] + s_['so_tiet'])))
-        if n_xung:
-            flash(f"Có {n_xung} buổi học đang xếp rơi vào giờ bận. Phòng đào tạo cần xếp lại hoặc chỉnh tay "
-                  f"(xem mục Xung đột).", 'warning')
-        return redirect(url_for('lich_ban', gv=gv['id'], hoc_ky=hoc_ky) if gvs else url_for('lich_ban'))
-
-    busy = {(r['thu'], r['tiet']) for r in query("SELECT thu, tiet FROM lich_ban WHERE giang_vien_id=?", (gv['id'],))}
-    teaching = {}
-    for s_ in mine:
-        for t in range(s_['tiet_bat_dau'], s_['tiet_bat_dau'] + s_['so_tiet']):
-            teaching[(s_['thu'], t)] = f"{s_['ten_mon']} · {s_['ten_lop']}"
-    return render_template('lich_ban.html', gv=gv, gvs=gvs, busy=busy, teaching=teaching, hoc_ky=hoc_ky,
-                           total=len(THU_LIST) * SO_TIET_NGAY)
-
 @app.route('/xung-dot')
 def xung_dot():
     hoc_ky = request.args.get('hoc_ky', DEFAULT_HK)
@@ -1161,7 +1165,7 @@ def xuat_csv():
     hoc_ky = request.args.get('hoc_ky', DEFAULT_HK)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(['Thứ', 'Tiết bắt đầu', 'Giờ bắt đầu', 'Số tiết', 'Mã môn', 'Môn học', 'Lớp', 'Giảng viên', 'Phòng'])
+    w.writerow(['Thứ', 'Tiết bắt đầu', 'Giờ bắt đầu', 'Số tiết', 'Mã ngành', 'Môn học', 'Lớp', 'Giảng viên', 'Phòng'])
     for s in visible_slots(get_slots(hoc_ky), current_user()):
         w.writerow([THU_NAME.get(s['thu'], s['thu']), s['tiet_bat_dau'], TIET_GIO.get(s['tiet_bat_dau'], ''),
                     s['so_tiet'], s['ma_mon'], s['ten_mon'], s['ten_lop'], s['ten_gv'], s['ma_phong']])
@@ -1206,7 +1210,7 @@ def xuat_excel():
     # ---- Sheet danh sách ----
     ws = wb.active
     ws.title = 'Danh sách'
-    header = ['Thứ', 'Tiết bắt đầu', 'Giờ bắt đầu', 'Số tiết', 'Mã môn', 'Môn học', 'Lớp', 'Giảng viên', 'Phòng']
+    header = ['Thứ', 'Tiết bắt đầu', 'Giờ bắt đầu', 'Số tiết', 'Mã ngành', 'Môn học', 'Lớp', 'Giảng viên', 'Phòng']
     ws.append(header)
     for c in ws[1]:
         c.fill, c.font, c.alignment, c.border = head_fill, head_font, center, border
@@ -1306,6 +1310,8 @@ def api_tkb_json():
 init_db()
 seed_data()
 seed_sinh_vien()
+migrate_loai_phong()
+migrate_lop_hoc()
 seed_users()
 
 if __name__ == '__main__':

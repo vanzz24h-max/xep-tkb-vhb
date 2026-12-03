@@ -24,9 +24,6 @@
     <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}"><i class="bi bi-grid-1x2"></i> Tổng quan</a>
     {% endif %}
     <a href="{{ url_for('thoi_khoa_bieu') }}" class="{{ 'on' if ep in ('thoi_khoa_bieu','tkb_form') }}"><i class="bi bi-calendar3-week"></i> {{ 'Thời khóa biểu' if is_admin else 'Lịch của tôi' }}</a>
-    {% if me and me.role != 'sinh_vien' %}
-    <a href="{{ url_for('lich_ban') }}" class="{{ 'on' if ep == 'lich_ban' }}"><i class="bi bi-slash-circle"></i> Lịch bận</a>
-    {% endif %}
     {% if is_admin %}
     <a href="{{ url_for('xung_dot') }}" class="{{ 'on' if ep == 'xung_dot' }}"><i class="bi bi-exclamation-triangle"></i> Xung đột
       {% if nav_conflicts %}<span class="pill pill-danger">{{ nav_conflicts }}</span>{% endif %}</a>

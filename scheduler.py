@@ -1,24 +1,23 @@
 """
 Thuật toán xếp thời khóa biểu tự động (tham lam + kiểm tra ràng buộc).
 
-generate_timetable(phan_congs, phong_hocs, lich_ban=None, max_tiet_ngay=MAX_TIET_NGAY_GV) -> dict
+generate_timetable(phan_congs, phong_hocs, max_tiet_ngay=MAX_TIET_NGAY_GV) -> dict
     {'ket_qua': [...],    # các buổi đã xếp: phan_cong_id, phong_hoc_id, thu, tiet_bat_dau, so_tiet
      'thieu':   [...],    # phân công chưa đủ tiết, kèm nguyên nhân
      'canh_bao': [...]}   # lưu ý: phòng nhỏ hơn sĩ số, sai loại phòng, buổi bị chia nhỏ
 
-generate_timetable_raw(phan_congs, phong_hocs, lich_ban=None) -> list[dict]
+generate_timetable_raw(phan_congs, phong_hocs) -> list[dict]
     Bản rút gọn, chỉ trả về danh sách các buổi đã xếp (không giới hạn tiết mỗi ngày).
 
 Ràng buộc CỨNG (không bao giờ vi phạm):
 - Học Thứ 2 -> Thứ 7, mỗi ngày 12 tiết (sáng: 1-6, chiều: 7-12).
 - Một buổi học không vắt qua giữa sáng và chiều; mỗi buổi tối đa 3 tiết.
 - Không trùng giảng viên, lớp, phòng trong cùng thời điểm.
-- Không xếp vào tiết giảng viên đã đăng ký bận (lich_ban: danh sách bộ (giang_vien_id, thu, tiet)).
 - Giảng viên dạy tối đa max_tiet_ngay tiết mỗi ngày (nếu đặt giới hạn).
 
 Ràng buộc MỀM (ưu tiên, theo thứ tự quan trọng giảm dần):
-- Phòng đúng loại và đủ chỗ. Môn thực hành cần đúng phòng thực hành hơn là đủ chỗ;
-  môn lý thuyết cần đủ chỗ hơn là đúng loại phòng.
+- Phòng đúng loại và đủ chỗ. Có 4 loại phòng: thường, máy, thực hành, hội trường. Môn cần phòng máy / thực hành
+  cần đúng loại phòng hơn là đủ chỗ; môn học ở phòng thường / hội trường cần đủ chỗ hơn là đúng loại phòng.
 - Tránh xếp 2 buổi cùng môn trong một ngày; rải đều các ngày của lớp; hạn chế Thứ 7; ưu tiên buổi sáng.
 
 Khi không tìm được chỗ cho một buổi dài, thuật toán chia nhỏ buổi đó (3 -> 2 + 1 -> 1 + 1 + 1)
@@ -29,13 +28,14 @@ THU_LIST = [2, 3, 4, 5, 6, 7]
 
 SANG = (1, 6)
 CHIEU = (7, 12)
+LOAI_TEXT = {'Thuong': 'phòng thường', 'May': 'phòng máy', 'Thuc hanh': 'phòng thực hành', 'Hoi truong': 'hội trường'}
+LOAI_CAN_DUNG = ('May', 'Thuc hanh')   # môn bắt buộc đúng loại phòng hơn là đủ chỗ
 MAX_BUOI = 3            # số tiết tối đa của 1 buổi học
 MAX_TIET_NGAY_GV = 6    # mặc định: 1 giảng viên dạy tối đa 6 tiết mỗi ngày
 
 # mã nguyên nhân -> (mô tả, gợi ý xử lý)
 LY_DO_TEXT = {
     'gv_qua_tai_ngay': ('giảng viên đã đủ số tiết tối đa mỗi ngày', 'tăng giới hạn tiết mỗi ngày'),
-    'gv_ban': ('giảng viên đã đăng ký bận', 'nhờ giảng viên bớt giờ bận'),
     'gv_trung': ('giảng viên đang dạy lớp khác', 'giảm tải cho giảng viên hoặc đổi người dạy'),
     'lop_trung': ('lớp đã kín lịch', 'giảm số tiết hoặc tách lớp'),
     'het_phong': ('không còn phòng trống', 'thêm phòng học'),
@@ -73,7 +73,7 @@ def _diem_phong(pc, p):
     loai = pc.get('mon_loai_phong')
     sai_loai = p.get('loai_phong') != loai
     thieu_cho = (p.get('suc_chua') or 0) < (pc.get('si_so') or 0)
-    if loai == 'Thuc hanh':
+    if loai in LOAI_CAN_DUNG:
         pen = (3 if sai_loai else 0) + (1 if thieu_cho else 0)
     else:
         pen = (1 if sai_loai else 0) + (2 if thieu_cho else 0)
@@ -89,22 +89,16 @@ def _chon_phong(pc, phong_hocs, busy_phong, thu, start, n):
     return best, _diem_phong(pc, best)[0]
 
 
-def generate_timetable(phan_congs, phong_hocs, lich_ban=None, max_tiet_ngay=MAX_TIET_NGAY_GV):
-    ban_gv = set()        # lịch bận đã đăng ký: (giang_vien_id, thu, tiet)
+def generate_timetable(phan_congs, phong_hocs, max_tiet_ngay=MAX_TIET_NGAY_GV):
     busy_gv, busy_lop, busy_phong = set(), set(), set()
-    so_ban = {}           # giang_vien_id -> số tiết bận
-    for gv_id, thu, tiet in (lich_ban or []):
-        ban_gv.add((gv_id, thu, tiet))
-        so_ban[gv_id] = so_ban.get(gv_id, 0) + 1
     tai_ngay = {}         # (lop_id, thu) -> số tiết đã học, để rải đều các ngày
     tai_gv_ngay = {}      # (giang_vien_id, thu) -> số tiết đã dạy trong ngày
     phong_theo_id = {p['id']: p for p in phong_hocs}
     ket_qua, thieu, canh_bao = [], [], []
 
-    # Xếp trước các phân công khó: nhiều tiết, giảng viên bận nhiều, môn thực hành
+    # Xếp trước các phân công khó: nhiều tiết, môn thực hành
     thu_tu = sorted(phan_congs, key=lambda p: (-(p['so_tiet_tuan']),
-                                               -so_ban.get(p['giang_vien_id'], 0),
-                                               0 if p.get('mon_loai_phong') == 'Thuc hanh' else 1,
+                                               0 if p.get('mon_loai_phong') in LOAI_CAN_DUNG else 1,
                                                p['id']))
 
     def tim_cho(pc, n, ngay_da_dung):
@@ -116,8 +110,6 @@ def generate_timetable(phan_congs, phong_hocs, lich_ban=None, max_tiet_ngay=MAX_
                 for start in range(lo, hi - n + 2):
                     if max_tiet_ngay and tai_gv_ngay.get((gv, thu), 0) + n > max_tiet_ngay:
                         ly = 'gv_qua_tai_ngay'
-                    elif _overlap_busy(ban_gv, gv, thu, start, n):
-                        ly = 'gv_ban'
                     elif _overlap_busy(busy_gv, gv, thu, start, n):
                         ly = 'gv_trung'
                     elif _overlap_busy(busy_lop, lop, thu, start, n):
@@ -179,9 +171,9 @@ def generate_timetable(phan_congs, phong_hocs, lich_ban=None, max_tiet_ngay=MAX_
             if sai_loai and ('sai_loai_phong', phong['id']) not in cb_da_co:
                 cb_da_co.add(('sai_loai_phong', phong['id']))
                 canh_bao.append({'phan_cong_id': pc['id'], 'loai': 'sai_loai_phong',
-                                 'chi_tiet': f"Phòng {phong.get('ma_phong', phong['id'])} là phòng "
-                                             f"{'lý thuyết' if phong.get('loai_phong') == 'Ly thuyet' else 'thực hành'}, "
-                                             f"môn này cần phòng {'thực hành' if pc.get('mon_loai_phong') == 'Thuc hanh' else 'lý thuyết'}."})
+                                 'chi_tiet': f"Phòng {phong.get('ma_phong', phong['id'])} là "
+                                             f"{LOAI_TEXT.get(phong.get('loai_phong'), 'loại khác')}, "
+                                             f"môn này cần {LOAI_TEXT.get(pc.get('mon_loai_phong'), 'loại khác')}."})
         if da_chia and da_xep:
             canh_bao.append({'phan_cong_id': pc['id'], 'loai': 'chia_nho',
                              'chi_tiet': f"Không còn khung giờ liền nhau nên chia thành các buổi "
@@ -193,6 +185,6 @@ def generate_timetable(phan_congs, phong_hocs, lich_ban=None, max_tiet_ngay=MAX_
     return {'ket_qua': ket_qua, 'thieu': thieu, 'canh_bao': canh_bao}
 
 
-def generate_timetable_raw(phan_congs, phong_hocs, lich_ban=None):
+def generate_timetable_raw(phan_congs, phong_hocs):
     """Chỉ trả về danh sách buổi đã xếp, không giới hạn tiết mỗi ngày của giảng viên."""
-    return generate_timetable(phan_congs, phong_hocs, lich_ban, max_tiet_ngay=None)['ket_qua']
+    return generate_timetable(phan_congs, phong_hocs, max_tiet_ngay=None)['ket_qua']

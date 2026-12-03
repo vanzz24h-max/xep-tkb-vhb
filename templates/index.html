@@ -7,6 +7,31 @@
   <p class="muted">{{ n_tkb }} buổi học đã xếp{% if conflicts %} · <b class="text-danger">{{ conflicts|length }} xung đột</b>{% endif %}</p></div>
   <a class="btn btn-primary" href="{{ url_for('thoi_khoa_bieu', hoc_ky=hoc_ky) }}"><i class="bi bi-calendar3-week"></i> Mở thời khóa biểu</a>
 </div>
+<form method="get" action="{{ url_for('index') }}" class="no-print"
+      style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:12px 0;">
+  <label>Năm học
+    <select name="nam" class="mini-input" style="width:auto" onchange="this.form.submit()">
+      {% for v, label in nam_hoc_list %}
+        <option value="{{ v }}" {{ 'selected' if v == cur_nam }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Học kỳ
+    <select name="hk" class="mini-input" style="width:auto" onchange="this.form.submit()">
+      {% for v, label in hk_list %}
+        <option value="{{ v }}" {{ 'selected' if v == cur_hk }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <span>Đang xem: <strong>{{ hoc_ky }}</strong></span>
+</form>
+
+<p class="no-print">
+  {% for k, n in hoc_ky_da_co %}
+    <a href="{{ url_for('index', hoc_ky=k) }}" {{ 'style="font-weight:700"'|safe if k == hoc_ky }}>{{ k }}</a>
+    <small>({{ n }} buổi)</small>{{ ' · ' if not loop.last }}
+  {% endfor %}
+</p>
 
 <div class="stat-row">
   {% for label, n, icon, slug in stat_cards %}
