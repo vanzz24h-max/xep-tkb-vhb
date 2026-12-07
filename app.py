@@ -65,7 +65,7 @@ ENTITIES = {
             {'name': 'so_tiet', 'label': 'Tổng số tiết', 'type': 'number', 'default': 45, 'min': 1},
             {'name': 'loai_phong', 'label': 'Loại phòng cần dùng', 'type': 'select', 'opts': LOAI_OPTS},
         ],
-        'cols': [('ma_mon', 'Mã', 'code'), ('ten_mon', 'Tên môn', None), ('so_tin_chi', 'Tín chỉ', 'num'),
+        'cols': [('ma_mon', 'Mã ngành', 'code'), ('ten_mon', 'Tên môn', None), ('so_tin_chi', 'Tín chỉ', 'num'),
                  ('so_tiet', 'Số tiết', 'num'), ('loai_phong', 'Phòng', 'badge')],
     },
     'lop-hoc': {
@@ -167,11 +167,12 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS mon_hoc (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ma_mon TEXT UNIQUE NOT NULL,
+            ma_mon TEXT NOT NULL,          -- hiển thị là "Mã ngành" (nhiều môn thuộc cùng một ngành)
             ten_mon TEXT NOT NULL,
             so_tin_chi INTEGER DEFAULT 3,
             so_tiet INTEGER DEFAULT 45,
-            loai_phong TEXT DEFAULT 'Thuong'
+            loai_phong TEXT DEFAULT 'Thuong',
+            UNIQUE (ma_mon, ten_mon)
         );
         CREATE TABLE IF NOT EXISTS lop_hoc (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -323,6 +324,32 @@ def migrate_loai_phong():
         db.execute("UPDATE mon_hoc SET loai_phong='May' WHERE loai_phong='Thuc hanh'")
         db.execute("UPDATE mon_hoc SET loai_phong='Thuong' WHERE loai_phong='Ly thuyet' OR loai_phong IS NULL")
         db.execute("PRAGMA user_version = 2")
+        db.commit()
+    db.close()
+
+
+def migrate_mon_hoc():
+    """Bỏ ràng buộc UNIQUE của ma_mon (nay là "Mã ngành", nhiều môn dùng chung); chỉ không cho trùng (mã ngành, tên môn)."""
+    db = sqlite3.connect(DATABASE)
+    sql = (db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='mon_hoc'").fetchone() or [''])[0] or ''
+    if re.search(r'ma_mon\s+TEXT\s+UNIQUE', sql):
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.executescript("""
+            CREATE TABLE mon_hoc_moi (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ma_mon TEXT NOT NULL,
+                ten_mon TEXT NOT NULL,
+                so_tin_chi INTEGER DEFAULT 3,
+                so_tiet INTEGER DEFAULT 45,
+                loai_phong TEXT DEFAULT 'Thuong',
+                UNIQUE (ma_mon, ten_mon)
+            );
+            INSERT INTO mon_hoc_moi (id, ma_mon, ten_mon, so_tin_chi, so_tiet, loai_phong)
+                SELECT id, ma_mon, ten_mon, so_tin_chi, so_tiet, loai_phong FROM mon_hoc;
+            DROP TABLE mon_hoc;
+            ALTER TABLE mon_hoc_moi RENAME TO mon_hoc;
+        """)
+        db.execute("PRAGMA foreign_keys = ON")
         db.commit()
     db.close()
 
@@ -1393,6 +1420,7 @@ init_db()
 seed_data()
 seed_sinh_vien()
 migrate_loai_phong()
+migrate_mon_hoc()
 migrate_lop_hoc()
 migrate_phan_cong_hoc_ky()
 seed_users()

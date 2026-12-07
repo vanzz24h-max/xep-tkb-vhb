@@ -13,8 +13,10 @@ Cách chia:
 3. Chia giảng viên cho các môn theo khối lượng: môn có nhiều tiết thì nhiều giảng viên dạy, môn ít tiết thì ít người,
    rồi ghép môn vào giảng viên sao cho số tiết mỗi tuần của các giảng viên gần bằng nhau.
    Với từng (lớp, môn), chọn giảng viên đang dạy môn đó mà hiện ít tiết nhất.
-   - Môn có "Mã ngành" trùng mã ngành của lớp là môn riêng của ngành đó, chỉ xếp cho lớp thuộc ngành đó.
-   - Các môn còn lại là môn chung, xếp xoay vòng cho các lớp.
+   - Môn có "Mã ngành" trùng mã ngành của lớp là môn riêng của ngành đó, chỉ xếp cho lớp thuộc ngành đó;
+     các lớp cùng ngành được xếp các nhóm môn khác nhau (xoay vòng).
+   - Môn có mã ngành không trùng ngành nào (ví dụ DC = môn đại cương) là môn chung: mỗi lớp học 1 môn chung
+     (đổi bằng --mon-chung), xếp xoay vòng cho các lớp.
 4. Số tiết mỗi tuần = số tiết của môn / 15 (45 tiết -> 3 tiết, 30 tiết -> 2 tiết).
 Không tạo trùng: cặp (lớp, môn) đã có phân công trong học kỳ đó sẽ được bỏ qua.
 
@@ -51,6 +53,7 @@ def tao_ten(rng, da_dung):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--mon-chung', type=int, default=1, help='số môn chung (đại cương) mỗi lớp học (mặc định 1)')
     ap.add_argument('--so-gv', type=int, default=20, help='số giảng viên cần tạo (mặc định 20)')
     ap.add_argument('--hoc-ky', default=DEFAULT_HK, help=f'học kỳ cần phân công (mặc định {DEFAULT_HK})')
     ap.add_argument('--mon-moi-lop', type=int, default=4, help='số môn mỗi lớp học trong học kỳ (mặc định 4)')
@@ -98,8 +101,14 @@ def main():
     da_co = {(r[0], r[1]) for r in db.execute('SELECT lop_hoc_id, mon_hoc_id FROM phan_cong WHERE hoc_ky=?', (args.hoc_ky,))}
     cap = []        # các cặp (lớp, môn) cần phân công: (lop_id, mon, số tiết/tuần)
     bo_qua, pointer = 0, 0   # pointer: con trỏ xoay vòng trên danh sách môn chung
+    thu_tu_lop = {}          # mã ngành -> số lớp đã xử lý (để các lớp cùng ngành học các môn khác nhau)
     for lop_id, ma_ng, ten_lop in lops:
-        chon = list(mon_rieng.get(ma_ng, []))[:args.mon_moi_lop]
+        rieng = mon_rieng.get(ma_ng, [])
+        so_chung = min(args.mon_chung, args.mon_moi_lop, len(mon_chung)) if rieng else min(args.mon_moi_lop, len(mon_chung))
+        so_rieng = min(args.mon_moi_lop - so_chung, len(rieng))
+        j = thu_tu_lop.get(ma_ng, 0)
+        thu_tu_lop[ma_ng] = j + 1
+        chon = [rieng[(j * so_rieng + i) % len(rieng)] for i in range(so_rieng)]   # cửa sổ xoay vòng trên môn của ngành
         for _ in range(min(args.mon_moi_lop - len(chon), len(mon_chung))):
             chon.append(mon_chung[pointer % len(mon_chung)])
             pointer += 1
